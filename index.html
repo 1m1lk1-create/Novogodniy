@@ -184,6 +184,71 @@ body.maint #gear{z-index:11}body.maint #console{z-index:11}
 <p id="modMsg" role="status"></p>
 </section>
 </main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
+<script>
+// Общие данные сайта в Supabase. Нужен один раз выполненный supabase.sql.
+const SUPABASE_URL="https://fnpdeacfrovnhjqpbvpr.supabase.co";
+const SUPABASE_KEY="sb_publishable_eTRyy9ew06b9CQp12ihfrg_w1PRwgYt";
+const BLOB=window.claude?"/_blob/":SUPABASE_URL+"/storage/v1/object/public/media/";
+if(!window.claude&&window.supabase&&location.protocol!=="file:"){
+  const sb=window.sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+  const cache=new Map(),subs=new Set();
+  let loading=null,loaded=false,failed=null;
+  const copy=v=>JSON.parse(JSON.stringify(v));
+  const snap=s=>{
+    if(s.path)return{exists:cache.has(s.path),data:()=>copy(cache.get(s.path))};
+    const docs=[...cache].filter(([p])=>p.startsWith(s.col+"/")).map(([p,d])=>({id:p.slice(s.col.length+1),data:()=>copy(d)}));
+    return{docs,metadata:{fromCache:false}};
+  };
+  const fire=s=>{try{s.cb(snap(s))}catch(e){console.error(e)}};
+  const emit=path=>subs.forEach(s=>{if(!path||s.path===path||(s.col&&path.startsWith(s.col+"/")))fire(s)});
+  const refresh=async()=>{
+    const rows=[];
+    for(let from=0;;from+=500){
+      const{data,error}=await sb.from("docs").select("path,data").order("path").range(from,from+499);
+      if(error)throw error;rows.push(...data);if(data.length<500)break;
+    }
+    cache.clear();rows.forEach(r=>cache.set(r.path,r.data));loaded=true;emit();
+  };
+  const fail=e=>{console.error(e);failed=e;subs.forEach(s=>s.err?.(e))};
+  const load=()=>loading||=(sb.channel("docs").on("postgres_changes",{event:"*",schema:"public",table:"docs"},c=>{
+      const path=c.eventType==="DELETE"?c.old.path:c.new.path;
+      if(c.eventType==="DELETE")cache.delete(path);else cache.set(path,c.new.data);
+      if(loaded)emit(path);
+    }).subscribe(status=>{if(status==="SUBSCRIBED")refresh().catch(fail)}),refresh().catch(fail));
+  const listen=s=>{subs.add(s);load();if(loaded)queueMicrotask(()=>fire(s));else if(failed)s.err?.(failed);return()=>subs.delete(s)};
+  const db={
+    collection:col=>({onSnapshot:(cb,err)=>listen({col,cb,err})}),
+    doc:path=>({
+      onSnapshot:(cb,err)=>listen({path,cb,err}),
+      async set(data){
+        const{error}=await sb.from("docs").upsert({path,data});
+        if(error)throw error;cache.set(path,copy(data));emit(path);
+      },
+      async delete(){
+        const{data,error}=await sb.from("docs").delete().eq("path",path).select("path");
+        if(error)throw error;if(!data.length&&cache.has(path))throw{code:"нет прав"};
+        cache.delete(path);emit(path);
+      }
+    })
+  };
+  const session=sb.auth.getSession().then(r=>r.data.session);
+  window.claude={use:async name=>{
+    const s=await session;
+    if(name==="db")return db;
+    if(name==="user")return s?{id:async()=>s.user.id}:null;
+    if(name==="assets"&&s)return{
+      async upload(f){
+        const id=s.user.id+"-"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+        const{error}=await sb.storage.from("media").upload(id,f,{contentType:f.type});
+        if(error)throw error;return{id,contentType:f.type};
+      },
+      async delete(id){await sb.storage.from("media").remove([id])}
+    };
+    return null;
+  }};
+}
+</script>
 <script>
 const C=[["music","Музыка","🎵","#c4213f","Ссылка на трек или клип"],["game","Гейминг","🎮","#3655c9","Ссылка на видео с игрой"],["build","Постройки","🏰","#14704f","Ссылка на скриншоты или видео постройки"],["art","Рисунки","🎨","#7d3bb0","Ссылка на рисунок"]];
 const $=id=>document.getElementById(id);
@@ -197,12 +262,12 @@ function el(tag,text,parent,cls){const e=document.createElement(tag);e.textConte
 function media(e,parent){
   if(!/^[\w-]+$/.test(e.file||""))return;
   const v=document.createElement(e.kind==="video"?"video":"img");
-  v.src="/_blob/"+e.file;if(e.kind==="video"){v.controls=true;v.preload="metadata"}else v.alt=e.title;
+  v.src=BLOB+e.file;if(e.kind==="video"){v.controls=true;v.preload="metadata"}else v.alt=e.title;
   parent.append(v);
 }
 const ok=id=>/^[\w-]+$/.test(id||"");
 function paint(node,id,name){
-  node.style.backgroundImage=ok(id)?`url("/_blob/${id}")`:"";
+  node.style.backgroundImage=ok(id)?`url("${BLOB}${id}")`:"";
   node.textContent=ok(id)?"":(name||"?").slice(0,1).toUpperCase();
 }
 let playing="";
@@ -210,11 +275,11 @@ function insert(u,e,id){
   playing=id;const d=$("disc"),a=$("audio"),pic=e.cover||u.avatar;
   d.className="vinyl";void d.offsetWidth;d.className="vinyl in";
   paint(d.firstChild,pic,u.nick);
-  $("bg").style.backgroundImage=ok(pic)?`url("/_blob/${pic}")`:"";
+  $("bg").style.backgroundImage=ok(pic)?`url("${BLOB}${pic}")`:"";
   $("now").textContent=e.title+" — "+team(u,e)+(e.desc?". "+e.desc:"");
   const has=ok(e.file)&&e.kind==="video";
   a.pause();a.hidden=!has;
-  if(has){a.src="/_blob/"+e.file;a.play().catch(()=>{})}else a.removeAttribute("src");
+  if(has){a.src=BLOB+e.file;a.play().catch(()=>{})}else a.removeAttribute("src");
   const x=$("ext"),link=/^https:\/\//.test(e.link);x.hidden=!link;if(link)x.href=e.link;
 }
 function stop(){playing="";$("audio").pause();$("audio").removeAttribute("src");$("audio").hidden=true;$("ext").hidden=true;$("disc").className="vinyl";$("bg").style.backgroundImage="";$("now").textContent="Выберите пластинку"}
@@ -268,8 +333,8 @@ function render(){
 async function write(data,ok){
   if(maint.on&&!mod)return say("Идёт обновление.");
   if(!ready)return say("Подождите, сайт ещё загружается.");
-  if(!save)return say("Чтобы участвовать, войдите в свой аккаунт Claude и получите доступ участника.");
-  try{await save(data);users[me]=data;render();say(ok);return true}catch(e){say("Не удалось сохранить. Проверьте, что вам выдан доступ участника, и попробуйте ещё раз.")}
+  if(!save)return say("Чтобы участвовать, войдите в свой аккаунт Twitch.");
+  try{await save(data);users[me]=data;render();say(ok);return true}catch(e){say("Не удалось сохранить. Попробуйте ещё раз.")}
 }
 $("saveAcc").onclick=async()=>{
   const nick=$("nick").value.trim();if(!nick)return say("Введите никнейм.");
@@ -328,7 +393,7 @@ async function start(){
     loaded();say("Демо-режим: данные хранятся только в этом браузере.");return;
   }
   const [db,user]=await Promise.all([claude.use("db"),claude.use("user")]);
-  if(!db){ready=true;say("Войдите в аккаунт Claude, чтобы видеть работы и участвовать.");return}
+  if(!db){ready=true;say("Войдите в аккаунт Twitch, чтобы видеть работы и участвовать.");return}
   saveAny=(id,d)=>db.doc("apps/"+id).set(d);
   deleteAny=id=>db.doc("apps/"+id).delete();
   claude.use("assets").then(a=>{assets=a;$("fileBox").hidden=$("avaBox").hidden=!a;render()});
@@ -367,7 +432,7 @@ function renderTexts(){
     const t=texts["ad"+i]||"",m=texts["ad"+i+"f"],box=$("ad"+i);$("edAd"+i).value=t;
     box.textContent=t||(m?"":"Место для рекламы");
     if(m&&ok(m.id)){
-      const v=document.createElement(m.kind==="video"?"video":"img");v.src="/_blob/"+m.id;
+      const v=document.createElement(m.kind==="video"?"video":"img");v.src=BLOB+m.id;
       v.style.cssText="display:block;max-width:100%;max-height:260px;margin:8px auto 0;border-radius:10px";
       if(m.kind==="video"){v.muted=v.autoplay=v.loop=v.playsInline=v.controls=true}else v.alt=t||"Реклама";
       box.append(v);
@@ -651,7 +716,7 @@ const name=id=>(users[id]?.nick||"Гость")+(ITEMS[users[id]?.deco]?.[1]?" "+
 async function connect(){
   if(started)return;started=true;
   if(!window.claude){COLS.forEach(c=>{try{all[c]=JSON.parse(localStorage.getItem("ny-"+c))||{}}catch(e){}loadedCols[c]=true});return draw()}
-  db=await claude.use("db");if(!db){started=false;return note("Войдите в аккаунт Claude.")}
+  db=await claude.use("db");if(!db){started=false;return note("Войдите в аккаунт Twitch.")}
   COLS.forEach(c=>db.collection(c).onSnapshot(s=>{all[c]={};s.docs.forEach(d=>all[c][d.id]=d.data());if(!s.metadata.fromCache)loadedCols[c]=true;else setTimeout(()=>loadedCols[c]=true,4000);draw()},()=>note("Не удалось загрузить данные. Обновите страницу.")));
 }
 function put(c,id,data){
@@ -660,7 +725,7 @@ function put(c,id,data){
   queue[c+id]=(queue[c+id]||Promise.resolve()).then(()=>{
     if(!db)return localStorage.setItem("ny-"+c,JSON.stringify(all[c]));
     const d=db.doc(c+"/"+id);return data?d.set(data):d.delete();
-  }).catch(e=>note("Не удалось сохранить: "+(e.code||"нет доступа участника")));
+  }).catch(e=>note("Не удалось сохранить: "+(e.code||"нет доступа")));
 }
 const canWrite=c=>{if(!me||!loadedCols[c]){note("Подождите, данные ещё загружаются.");return false}note("");return true};
 function drawStroke(g,s){
@@ -722,7 +787,7 @@ function drawClans(){
 $("clanGo").onclick=async()=>{
   const n=$("clanIn").value.trim();
   if(!n)return note("Введите название клана.");
-  if(!me)return note("Войдите в аккаунт Claude, чтобы вступить в клан.");
+  if(!me)return note("Войдите в аккаунт Twitch, чтобы вступить в клан.");
   if(!started)await connect();
   note("Сохраняем клан…");const cur=all.clans[me];put("clans",me,cur?.n?.toLowerCase()===n.toLowerCase()?cur:{n,t:Date.now()});
   queue["clans"+me].then(()=>{if($("liveMsg").textContent==="Сохраняем клан…"){note("Вы в клане «"+n+"».");$("clanIn").value=""}});
@@ -978,60 +1043,35 @@ ball.onclick=()=>{open();if(!$("liveIn").hidden)tab("tPx")};
 $("balls").style.gridTemplateColumns="repeat(auto-fit,minmax(64px,1fr))";
 })();
 </script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
 <script>
-// Регистрация через Twitch (Supabase Auth).
-// Вставьте публичный ключ: Supabase → Project Settings → API Keys → Publishable (или anon).
-// НЕ вставляйте сюда secret / service_role ключ и client secret от Twitch.
-const SUPABASE_URL="https://fnpdeacfrovnhjqpbvpr.supabase.co";
-const SUPABASE_KEY="sb_publishable_eTRyy9ew06b9CQp12ihfrg_w1PRwgYt";
+// Регистрация через Twitch
 (()=>{
-  if(window.claude)return; // внутри Claude внешние запросы не работают, остаётся заглушка
+  const sb=window.sb;if(!sb)return;
   const box=document.createElement("div");$("acc").prepend(box);
   const btn=el("button","🟣 Зарегистрироваться через Twitch",box,"btn");btn.style.background="#9146ff";
   const info=el("p","",box,"mute");info.setAttribute("role","status");
   const out=el("button","Выйти из Twitch",box,"btn");out.hidden=true;
-  const gate=$("gate").querySelector("p");
-
-  const problem=location.protocol==="file:"?"Вход через Twitch не работает из скачанного файла: разместите сайт на хостинге с https.":
-    !SUPABASE_KEY?"Вход через Twitch ещё не настроен: не вставлен ключ Supabase.":
-    !window.supabase?"Не удалось загрузить библиотеку входа. Обновите страницу.":"";
-  const sb=problem?null:window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
-
   const login=async()=>{
-    if(!sb){info.textContent=problem;return say(problem)}
     const{error}=await sb.auth.signInWithOAuth({provider:"twitch",options:{redirectTo:location.origin+location.pathname}});
     if(error)info.textContent="Не удалось войти: "+error.message;
   };
   btn.onclick=$("twGo").onclick=login;
-  $("twIn").hidden=true;
-  gate.textContent="Войдите со своим аккаунтом Twitch.";
-  info.textContent=problem;
-
+  $("twIn").hidden=true;$("gate").querySelector("p").textContent="Войдите со своим аккаунтом Twitch.";
   const err=new URLSearchParams(location.hash.slice(1)||location.search).get("error_description");
   if(err)info.textContent="Twitch не подтвердил вход: "+err;
-  if(!sb)return;
-
-  out.onclick=async()=>{
-    await sb.auth.signOut();
-    if(users[me])await write({...users[me],tw:false},"");
-    location.reload();
-  };
-
+  out.onclick=async()=>{await sb.auth.signOut();location.reload()};
   sb.auth.getSession().then(async({data:{session}})=>{
-    if(!session){ // снимаем отметку о входе, оставшуюся от заглушки или старой сессии
-      if(users[me]?.tw)await write({...users[me],tw:false},"");
-      return;
-    }
+    if(!session)return;
+    btn.hidden=true;out.hidden=false;
+    while(!ready||!me)await new Promise(r=>setTimeout(r,200)); // ждём загрузки профилей
     const m=session.user.user_metadata||{};
     const channel=[m.name,m.slug,m.nickname].find(x=>TW.test(x||""));
     if(!channel){info.textContent="Twitch не передал имя канала.";return}
     const old=users[me];
     const nick=old?.nick||(m.nickname||m.full_name||channel).slice(0,30);
-    const saved=await write({items:{},about:"",...old,nick,twitch:channel,tw:true},old?"Вход через Twitch выполнен 🎄":"Вы зарегистрированы через Twitch 🎄");
-    if(!saved&&!users[me]?.tw)return;
-    $("nick").value=nick;$("twitch").value=channel;$("twitch").readOnly=true;
-    btn.hidden=true;out.hidden=false;info.textContent="Вы вошли как "+channel;
+    if(!old?.tw||old.twitch!==channel)await write({items:{},about:"",...old,nick,twitch:channel,tw:true},old?"Вход через Twitch выполнен 🎄":"Вы зарегистрированы через Twitch 🎄");
+    $("nick").value=users[me]?.nick||nick;$("twitch").value=channel;$("twitch").readOnly=true;
+    info.textContent="Вы вошли как "+channel;
   });
 })();
 </script>
