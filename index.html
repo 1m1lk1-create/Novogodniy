@@ -120,6 +120,7 @@ body.maint #gear{z-index:11}body.maint #console{z-index:11}
 <button class="btn" id="saveAcc">Создать аккаунт</button>
 </section>
 
+<aside class="ad" id="ad3"></aside>
 <section class="box">
 <h2 id="formTitle"></h2>
 <label for="title">Название работы</label><input id="title" maxlength="60">
@@ -133,6 +134,7 @@ body.maint #gear{z-index:11}body.maint #console{z-index:11}
 <section class="box"><h2 id="listTitle"></h2><div id="player" hidden><div id="bg"></div><div id="deck"><div id="disc" class="vinyl"><span></span></div><i id="arm"></i></div><p id="now">Выберите пластинку</p><div id="pvote"></div><audio id="audio" controls hidden></audio><a id="ext" target="_blank" rel="noopener" hidden>Открыть трек по ссылке</a></div>
 <button class="btn" id="winBtn" hidden>🏆 Показать победителя</button>
 <div id="list"></div></section>
+<aside class="ad" id="ad4"></aside>
 <div id="tv" role="dialog" aria-label="Победитель" hidden>
 <div id="crt"><div id="show"></div><canvas id="noise" width="160" height="120"></canvas><i></i></div>
 <div id="slot"></div><div id="tape"><b></b><span id="tapeName"></span><b></b></div>
@@ -168,6 +170,10 @@ body.maint #gear{z-index:11}body.maint #console{z-index:11}
 <input id="adFile1" type="file" accept="image/*,video/*" aria-label="Фото или видео для верхней рекламы"><label><input id="adDel1" type="checkbox" style="width:auto"> Убрать фото/видео сверху</label>
 <label for="edAd2">Реклама снизу</label><input id="edAd2" maxlength="200">
 <input id="adFile2" type="file" accept="image/*,video/*" aria-label="Фото или видео для нижней рекламы"><label><input id="adDel2" type="checkbox" style="width:auto"> Убрать фото/видео снизу</label>
+<label for="edAd3">Реклама: перед заявкой</label><input id="edAd3" maxlength="200">
+<input id="adFile3" type="file" accept="image/*,video/*" aria-label="Фото или видео: перед заявкой"><label><input id="adDel3" type="checkbox" style="width:auto"> Убрать фото/видео: перед заявкой</label>
+<label for="edAd4">Реклама: под работами</label><input id="edAd4" maxlength="200">
+<input id="adFile4" type="file" accept="image/*,video/*" aria-label="Фото или видео: под работами"><label><input id="adDel4" type="checkbox" style="width:auto"> Убрать фото/видео: под работами</label>
 <label for="end">Голосование закончится</label><input id="end" type="datetime-local">
 <button class="btn" id="startVote">Запустить таймер</button> <button class="btn" id="endVote">Завершить голосование сейчас</button>
 <button class="btn" id="debug">🐞 Дебаг: проверить победителя</button>
@@ -338,7 +344,7 @@ function render(){
 async function write(data,ok){
   if(maint.on&&!mod)return say("Идёт обновление.");
   if(!ready)return say("Подождите, сайт ещё загружается.");
-  if(!save)return say("Чтобы участвовать, войдите в свой аккаунт Twitch.");
+  if(!save)return say("Чтобы участвовать, зарегистрируйтесь или войдите.");
   try{await save(data);users[me]=data;render();say(ok);return true}catch(e){say("Не удалось сохранить. Попробуйте ещё раз.")}
 }
 $("saveAcc").onclick=async()=>{
@@ -355,7 +361,7 @@ $("audio").onplay=()=>$("disc").className="vinyl spin";
 $("audio").onpause=()=>{if(playing)$("disc").className="vinyl in"};
 $("send").onclick=async()=>{
   if(!users[me]){$("nick").focus();return say("Сначала создайте аккаунт.")}
-  if(users[me].ok!==sig(users[me]))return say(users[me].no===sig(users[me])?"Анкету отклонили. Исправьте профиль и сохраните.":"Анкета на проверке у модераторов. Подать работу можно после одобрения.");
+  if(users[me].ok!==sig(users[me]))return say("Вы зарегистрированы. Подать работу можно, когда модератор проверит анкету.");
   const title=$("title").value.trim(),desc=$("desc").value.trim(),link=$("link").value.trim();
   if(!title)return say("Введите название работы.");
   if(link&&!link.startsWith("https://"))return say("Ссылка должна начинаться с https://");
@@ -434,7 +440,7 @@ let texts={...DEF},saveTexts=null;
 function renderTexts(){
   $("rules").textContent=$("edRules").value=texts.rules;
   $("disc2").textContent=$("edDisc").value=texts.disclaimer;
-  [1,2].forEach(i=>{
+  [1,2,3,4].forEach(i=>{
     const t=texts["ad"+i]||"",m=texts["ad"+i+"f"],box=$("ad"+i);$("edAd"+i).value=t;
     box.textContent=t||(m?"":"Место для рекламы");
     if(m&&ok(m.id)){
@@ -446,10 +452,10 @@ function renderTexts(){
   });
 }
 $("saveText").onclick=async()=>{
-  const data={rules:$("edRules").value.trim(),disclaimer:$("edDisc").value.trim(),ad1:$("edAd1").value.trim(),ad2:$("edAd2").value.trim()};
+  const data={rules:$("edRules").value.trim(),disclaimer:$("edDisc").value.trim(),ad1:$("edAd1").value.trim(),ad2:$("edAd2").value.trim(),ad3:$("edAd3").value.trim(),ad4:$("edAd4").value.trim()};
   if(!data.rules||!data.disclaimer)return $("modMsg").textContent="Тексты не должны быть пустыми.";
   try{
-    for(const i of [1,2]){
+    for(const i of [1,2,3,4]){
       const key="ad"+i+"f",f=$("adFile"+i).files[0];
       if(f){
         if(!assets)throw new Error("загрузка файлов здесь недоступна");
@@ -458,7 +464,7 @@ $("saveText").onclick=async()=>{
       }else if(texts[key]&&!$("adDel"+i).checked)data[key]=texts[key];
     }
     await saveTexts(data);texts=data;renderTexts();
-    [1,2].forEach(i=>{$("adFile"+i).value="";$("adDel"+i).checked=false});
+    [1,2,3,4].forEach(i=>{$("adFile"+i).value="";$("adDel"+i).checked=false});
     $("modMsg").textContent="Сохранено."}
   catch(e){$("modMsg").textContent="Не удалось сохранить: "+(e.message||"нужны права редактора (Editor)")}
 };
@@ -561,11 +567,11 @@ function renderMod(){
   const list=$("modList");list.textContent="";if(!mod)return;
   el("h3","Анкеты на проверке",list);
   Object.entries(users).forEach(([id,u])=>{
-    if(!u.nick||u.ok===sig(u)||u.no===sig(u))return;
+    if(!u.nick||u.ok===sig(u))return;
     const d=el("div","",list,"entry");
     el("p",u.nick+(u.twitch?" · Twitch: "+u.twitch:""),d);el("p",u.about||"О себе не заполнено",d,"mute");
     if(u.avatar)media({file:u.avatar,kind:"image",title:"Аватар"},d);
-    el("button","Одобрить",d,"btn").onclick=()=>review(id,"ok");el("button","Отклонить",d,"btn").onclick=()=>review(id,"no");
+    el("button","Одобрить",d,"btn").onclick=()=>review(id,"ok");
   });
   let n=0;
   Object.entries(users).forEach(([id,u])=>C.forEach(c=>{
@@ -914,12 +920,12 @@ function drawFeed(){
     const boost=1+likes*2+com.length*3+(fr.includes(by)?4:0)+(clanOf(me)&&clanOf(by)===clanOf(me)?3:0);
     return{...p,by,key,likes,com,score:boost/Math.pow((now-p.t)/36e5+2,1.5)};
   })).filter(p=>!bl.includes(p.by)&&(!onlyFr||fr.includes(p.by)||p.by===me)).sort((a,b)=>onlyFr?b.t-a.t:b.score-a.score).slice(0,50);
-  const next=JSON.stringify([onlyFr,posts.map(p=>[p.key,p.likes,p.com.length,myFeed().l[p.key]])]);
+  const next=JSON.stringify([onlyFr,posts.map(p=>[p.key,p.likes,p.com.length,myFeed().l[p.key],frameOf(p.by)])]);
   const box=$("feedList");if(next===feedSig||box.contains(document.activeElement)&&document.activeElement.tagName==="INPUT")return;feedSig=next;
   box.textContent="";
   posts.forEach(p=>{
     const d=el("div","",box,"entry");
-    el("b",name(p.by),d);el("span"," "+new Date(p.t).toLocaleString("ru",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}),d,"mute");
+    const f=el("span","",d,"face");paint(f,users[p.by]?.avatar,users[p.by]?.nick);f.style.boxShadow=frameOf(p.by);el("b"," "+name(p.by),d);el("span"," "+new Date(p.t).toLocaleString("ru",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}),d,"mute");
     el("p",p.x,d,"text");if(p.file)media({file:p.file,kind:p.kind,title:"Вложение"},d);
     el("button",(myFeed().l[p.key]?"❤️ ":"🤍 ")+p.likes,d).onclick=()=>{const l={...myFeed().l};if(l[p.key])delete l[p.key];else l[p.key]=1;save_({l})};
     if(p.by===me)el("button","Удалить пост",d).onclick=()=>save_({p:myFeed().p.filter(x=>x.t!==p.t)});
@@ -946,7 +952,7 @@ function tab(t){[...$("tabs").children].forEach(b=>{b.setAttribute("aria-pressed
 function enter(){$("gate").hidden=true;$("liveIn").hidden=false;connect();tab("tFeed")}
 function open(){
   $("live").hidden=false;const u=users[me];
-  if(u?.tw&&$("liveIn").hidden)enter();else if(!u?.tw)$("twIn").value=u?.twitch||"";
+  if(u&&$("liveIn").hidden)enter();else if(!u)$("twIn").value="";
   if(!$("liveIn").hidden)draw();
 }
 const DAY=86400000,EPOCH=Date.UTC(2026,11,28),ON=2*DAY,CYCLE=4*DAY;
@@ -1003,20 +1009,38 @@ $("war").onclick=e=>{
   const wars=Object.fromEntries(Object.entries(all.cw[me]?.w||{}).filter(([n])=>n>w.n-8));
   put("cw",me,{w:{...wars,[w.n]:{c:clan,p:{...mine?.p,[x+"_"+y]:[warColor,Date.now()]}}}});
 };
-const ITEMS={snow:["Баннер «Метель»","",1,"linear-gradient(135deg,#8ecbff,#3655c9)"],fire:["Баннер «Камин»","",2,"linear-gradient(135deg,#ffc94d,#c4213f)"],aurora:["Баннер «Сияние»","",3,"linear-gradient(135deg,#38e0a0,#7d3bb0)"],hat:["Шапка Санты","🎅",1],star:["Звезда","⭐",2],crown:["Корона","👑",4]};
+const bg=(a,b)=>`linear-gradient(135deg,${a},${b})`,ring=(a,b)=>`0 0 0 4px ${a},0 0 12px 6px ${b}`;
+// название, значок, цена в коронах, стиль, тип
+const ITEMS={snow:["Баннер «Метель»","",5,bg("#8ecbff","#3655c9")],fire:["Баннер «Камин»","",10,bg("#ffc94d","#c4213f")],aurora:["Баннер «Сияние»","",15,bg("#38e0a0","#7d3bb0")],
+night:["Баннер «Полночь»","",20,bg("#0d1b4c","#6a4fb3")],candy:["Баннер «Леденец»","",15,"repeating-linear-gradient(45deg,#c4213f 0 16px,#fff 16px 32px)"],
+hat:["Шапка Санты","🎅",5],star:["Звезда","⭐",10],crown:["Корона","👑",20],tree:["Ёлка","🎄",5],flake:["Снежинка","❄️",5],deer:["Олень","🦌",15],gift:["Подарок","🎁",10],
+fgold:["Рамка «Золото»","",25,ring("#ffc94d","#ffc94d88"),"frame"],fice:["Рамка «Лёд»","",15,ring("#bfe9ff","#4aa8ff88"),"frame"],fholly:["Рамка «Остролист»","",20,ring("#1f8a4c","#c4213f"),"frame"],fneon:["Рамка «Неон»","",30,ring("#ff4fd8","#38e0ff"),"frame"]};
+const frameOf=id=>ITEMS[users[id]?.frame]?.[3]||"";
+let shopBusy=false;
+async function shopSave(change,msg){
+  if(shopBusy)return;shopBusy=true;
+  const done=await write({...users[me],...change},msg);shopBusy=false;
+  note(done?msg:"Не удалось сохранить. Попробуйте ещё раз.");draw();
+}
+setInterval(()=>{if(!$("tMe").hidden&&!$("live").hidden)drawMe()},30000);
 function drawMe(){
   const u=users[me];if(!u)return;
   const face=node=>paint(node,u.avatar,u.nick);face($("meFace"));face($("pFace"));
-  const res=results(),owned=(u.owned||[]).filter(k=>ITEMS[k]),earned=res.player[me]||0,left=Math.max(0,earned-owned.reduce((a,k)=>a+ITEMS[k][2],0)),clan=clanOf(me);
+  const res=results(),owned=(u.owned||[]).filter(k=>ITEMS[k]),earned=res.player[me]||0,coins=u.crowns??10,cups=u.cups||0,wait=(u.cupAt||0)+36e5-Date.now(),clan=clanOf(me);
   $("banner").style.background=ITEMS[u.banner]?.[3]||"#55607f";$("pDeco").textContent=ITEMS[u.deco]?.[1]||"";$("pName").textContent=u.nick;
   const info=$("pInfo");info.textContent="";
-  [u.about,u.twitch&&"Twitch: "+u.twitch,"Клан: "+(clan?clan+" (🏆 "+(res.clan[clan.toLowerCase()]||0)+"), роль: "+roleOf(clan.toLowerCase(),me):"нет"),"Трофеи игрока: "+earned+", свободно: "+left,"Короны: 👑 "+(u.crowns??10),
+  [u.about,u.twitch&&"Twitch: "+u.twitch,"Клан: "+(clan?clan+" (🏆 "+(res.clan[clan.toLowerCase()]||0)+"), роль: "+roleOf(clan.toLowerCase(),me):"нет"),"Трофеи за битвы: "+earned,"Кубки: 🏆 "+cups,"Короны: 👑 "+coins,
    "Пикселей на общем поле: "+[...board().values()].filter(v=>v.id===me).length,"Работы: "+(Object.values(u.items||{}).map(e=>e.title).join(", ")||"нет")].filter(Boolean).forEach(t=>el("p",t,info));
   const shop=$("shop");shop.textContent="";
-  Object.entries(ITEMS).forEach(([k,[title,icon,price]])=>{
-    const slot=icon?"deco":"banner",have=owned.includes(k),on=u[slot]===k;
-    const b=el("button",(icon?icon+" ":"")+title+" — "+(on?"надето":have?"надеть":price+" 🏆"),shop);b.disabled=!have&&left<price;
-    b.onclick=async()=>{await write({...users[me],owned:have?owned:[...owned,k],[slot]:on?"":k},have?"Профиль обновлён.":"Куплено!");draw()};
+  ["meFace","pFace"].forEach(i=>$(i).style.boxShadow=frameOf(me));
+  const get=el("button",wait>0?"Следующий кубок через "+Math.ceil(wait/60000)+" мин":"Получить кубок 🏆",shop);get.disabled=wait>0;
+  get.onclick=()=>shopSave({cups:cups+1,cupAt:Date.now()},"Кубок получен!");
+  const swap=el("button","Обменять 1 🏆 на 5 👑",shop);swap.disabled=!cups;
+  swap.onclick=()=>shopSave({cups:cups-1,crowns:coins+5},"Вы получили 5 корон.");
+  Object.entries(ITEMS).forEach(([k,[title,icon,price,,type]])=>{
+    const slot=type||(icon?"deco":"banner"),have=owned.includes(k),on=u[slot]===k;
+    const b=el("button",(icon?icon+" ":"")+title+" — "+(on?"снять":have?"надеть":price+" 👑"),shop);b.disabled=!have&&coins<price;
+    b.onclick=()=>shopSave({owned:have?owned:[...owned,k],crowns:have?coins:coins-price,[slot]:on?"":k},have?"Профиль обновлён.":"Куплено!");
   });
 }
 let sel="",sig="";
@@ -1141,19 +1165,31 @@ $("balls").style.gridTemplateColumns="repeat(auto-fit,minmax(64px,1fr))";
   const box=document.createElement("div");$("acc").prepend(box);
   const btn=el("button","🟣 Зарегистрироваться через Twitch",box,"btn");btn.style.background="#9146ff";
   const info=el("p","",box,"mute");info.setAttribute("role","status");
-  const out=el("button","Выйти из Twitch",box,"btn");out.hidden=true;
+  const out=el("button","Выйти",box,"btn");out.hidden=true;
   const login=async()=>{
     const{error}=await sb.auth.signInWithOAuth({provider:"twitch",options:{redirectTo:location.origin+location.pathname}});
     if(error)info.textContent="Не удалось войти: "+error.message;
   };
   btn.onclick=$("twGo").onclick=login;
+  const form=el("div","",box),inp=(type,label)=>{const i=el("input","",form);i.type=type;i.placeholder=label;i.setAttribute("aria-label",label);return i};
+  const mail=inp("email","Электронная почта"),pass=inp("password","Пароль (от 6 символов)");
+  const auth=async isNew=>{
+    const c={email:mail.value.trim(),password:pass.value};
+    if(!c.email||c.password.length<6)return info.textContent="Введите почту и пароль от 6 символов.";
+    const{data,error}=await(isNew?sb.auth.signUp({...c,options:{emailRedirectTo:location.origin+location.pathname}}):sb.auth.signInWithPassword(c));
+    if(error)return info.textContent="Не получилось: "+error.message;
+    if(data.session)location.reload();else info.textContent="Откройте письмо и подтвердите почту.";
+  };
+  el("button","Зарегистрироваться по почте",form,"btn").onclick=()=>auth(true);
+  el("button","Войти",form,"btn").onclick=()=>auth(false);
   $("twIn").hidden=true;$("gate").querySelector("p").textContent="Войдите со своим аккаунтом Twitch.";
   const err=new URLSearchParams(location.hash.slice(1)||location.search).get("error_description");
   if(err)info.textContent="Twitch не подтвердил вход: "+err;
   out.onclick=async()=>{await sb.auth.signOut();location.reload()};
   sb.auth.getSession().then(async({data:{session}})=>{
     if(!session)return;
-    btn.hidden=true;out.hidden=false;
+    btn.hidden=form.hidden=true;out.hidden=false;
+    if(session.user.app_metadata?.provider!=="twitch"){info.textContent="Вы вошли как "+session.user.email+". Заполните профиль ниже.";return}
     while(!ready||!me)await new Promise(r=>setTimeout(r,200)); // ждём загрузки профилей
     const m=session.user.user_metadata||{};
     const channel=[m.name,m.slug,m.nickname].find(x=>TW.test(x||""));
