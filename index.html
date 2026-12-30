@@ -288,6 +288,11 @@ async function upload(f){
   return assets.upload(f);
 }
 const TW=/^\w{3,25}$/;
+const sig=u=>JSON.stringify([u.nick,u.about||"",u.twitch||"",u.avatar||""]); // изменили анкету — проверка заново
+async function review(id,field){
+  const data={...users[id],ok:"",no:"",[field]:sig(users[id])};
+  try{await saveAny(id,data);users[id]=data;render();renderMod()}catch(e){$("modMsg").textContent="Не удалось сохранить. Нужны права редактора (Editor)."}
+}
 function team(u,e){return [u.nick,...(e.co||[]).map(x=>users[x]?.nick).filter(Boolean)].join(", ")}
 async function setCo(id,k,other,on){
   const item=users[id].items[k],co=(item.co||[]).filter(x=>x!==other);if(on)co.push(other);
@@ -350,6 +355,7 @@ $("audio").onplay=()=>$("disc").className="vinyl spin";
 $("audio").onpause=()=>{if(playing)$("disc").className="vinyl in"};
 $("send").onclick=async()=>{
   if(!users[me]){$("nick").focus();return say("Сначала создайте аккаунт.")}
+  if(users[me].ok!==sig(users[me]))return say(users[me].no===sig(users[me])?"Анкету отклонили. Исправьте профиль и сохраните.":"Анкета на проверке у модераторов. Подать работу можно после одобрения.");
   const title=$("title").value.trim(),desc=$("desc").value.trim(),link=$("link").value.trim();
   if(!title)return say("Введите название работы.");
   if(link&&!link.startsWith("https://"))return say("Ссылка должна начинаться с https://");
@@ -553,6 +559,14 @@ $("maintToggle").onclick=async()=>{
 function renderMod(){
   $("modLogin").hidden=mod;$("modPanel").hidden=!mod;applyMaint();
   const list=$("modList");list.textContent="";if(!mod)return;
+  el("h3","Анкеты на проверке",list);
+  Object.entries(users).forEach(([id,u])=>{
+    if(!u.nick||u.ok===sig(u)||u.no===sig(u))return;
+    const d=el("div","",list,"entry");
+    el("p",u.nick+(u.twitch?" · Twitch: "+u.twitch:""),d);el("p",u.about||"О себе не заполнено",d,"mute");
+    if(u.avatar)media({file:u.avatar,kind:"image",title:"Аватар"},d);
+    el("button","Одобрить",d,"btn").onclick=()=>review(id,"ok");el("button","Отклонить",d,"btn").onclick=()=>review(id,"no");
+  });
   let n=0;
   Object.entries(users).forEach(([id,u])=>C.forEach(c=>{
     const e=u.items?.[c[0]];if(!e)return;n++;
@@ -687,9 +701,13 @@ renderTexts();tick();render();start();
 <div id="gate"><h2>Вход через Twitch</h2><p class="mute">Это заглушка: настоящей проверки аккаунта Twitch пока нет. Сначала создайте профиль на сайте.</p><input id="twIn" maxlength="25" placeholder="Имя канала Twitch" aria-label="Имя канала Twitch"><div class="row"><button id="twGo">Войти через Twitch</button></div></div>
 <div id="liveIn" hidden>
 <div class="row"><button id="meBtn" aria-label="Мой профиль"><span class="face" id="meFace"></span> Мой профиль</button></div>
-<div class="row" id="tabs"><button data-t="tDm">💬 Контакты</button><button data-t="tDur">🃏 Дурак</button><button data-t="tWar">Битвы кланов</button><button data-t="tLead">🏆 Лидеры</button><button data-t="tMe" hidden>Профиль</button><button data-t="tArt">Холст</button><button data-t="tChat">Чат</button><button data-t="tClan">Кланы</button><button data-t="tPx">Пиксель-батл</button></div>
+<div class="row" id="tabs"><button data-t="tFeed">📰 Лента</button><button data-t="tDm">💬 Контакты</button><button data-t="tDur">🃏 Дурак</button><button data-t="tWar">Битвы кланов</button><button data-t="tLead">🏆 Лидеры</button><button data-t="tMe" hidden>Профиль</button><button data-t="tArt">Холст</button><button data-t="tChat">Чат</button><button data-t="tClan">Кланы</button><button data-t="tPx">Пиксель-батл</button></div>
 <section id="tArt"><div id="artWrap"><canvas id="art" width="1200" height="900"></canvas></div><div class="row"><button id="artZoom">Масштаб: весь холст</button><button id="artPan" aria-pressed="false">✋ Листать</button></div><div class="row"><input type="color" id="artColor" value="#c4213f" aria-label="Цвет кисти" style="width:56px;padding:2px"><input type="range" id="artSize" min="2" max="60" value="8" aria-label="Толщина" style="flex:1"><button id="artUndo">Отменить мой штрих</button></div></section>
 <section id="tChat" hidden><div id="chatLog"></div><div class="row"><input id="chatIn" maxlength="200" placeholder="Сообщение" aria-label="Сообщение" style="flex:1;width:auto"><button id="chatGo">Отправить</button></div></section>
+<section id="tFeed" hidden><div class="row"><button id="fyBtn" aria-pressed="true">Для вас</button><button id="frBtn" aria-pressed="false">Друзья</button></div>
+<textarea id="postIn" rows="3" maxlength="280" placeholder="Что происходит?" aria-label="Новый пост"></textarea>
+<div class="row"><input id="postFile" type="file" accept="image/*,video/*" aria-label="Фото или видео"><button class="btn" id="postGo">Опубликовать</button></div>
+<div id="feedList"></div></section>
 <section id="tClan" hidden><div class="row"><input id="clanIn" maxlength="24" placeholder="Название клана" aria-label="Название клана" style="flex:1;width:auto"><button id="clanGo">Создать или вступить</button><button id="clanOut">Выйти</button></div><div id="roleBox" class="box" hidden><h3>Роли (только владелец)</h3><label for="roleWho">Участник</label><select id="roleWho"></select><label for="rolePick">Роль</label><select id="rolePick"><option>Участник</option><option>Ветеран</option><option value="">Своя роль</option></select><input id="roleOwn" maxlength="20" placeholder="Название своей роли" aria-label="Название своей роли"><div class="row"><button id="roleGo">Назначить</button></div></div>
 <div id="clanList"></div></section>
 <section id="tPx" hidden><p id="cool" role="status"></p><div id="pxWrap"><canvas id="px" class="zoom" width="1600" height="1600"></canvas></div><div class="row"><button id="zoom">Всё поле</button><span id="pos" class="mute"></span></div><div id="pal"></div><h3>Номинанты пиксель-батла</h3><div id="pxTop"></div></section>
@@ -706,7 +724,7 @@ renderTexts();tick();render();start();
 </aside>
 <script>
 (()=>{
-const COLS=["art","chat","clans","px","cw","dm"],all={art:{},chat:{},clans:{},px:{},cw:{},dm:{}},loadedCols={},queue={};
+const COLS=["feed","art","chat","clans","px","cw","dm"],all={feed:{},art:{},chat:{},clans:{},px:{},cw:{},dm:{}},loadedCols={},queue={};
 let db=null,started=false,color=20,armedClear="";
 const note=t=>$("liveMsg").textContent=t;
 const PAL=[];for(let r=0;r<8;r++)for(let c=0;c<16;c++){
@@ -753,10 +771,31 @@ function drawChat(){
 }
 function send(){const x=$("chatIn").value.trim();if(!x||!canWrite("chat"))return;put("chat",me,{m:[...(all.chat[me]?.m||[]),{t:Date.now(),x}].slice(-30)});$("chatIn").value=""}
 $("chatGo").onclick=send;$("chatIn").onkeydown=e=>{if(e.key==="Enter")send()};
-const members=key=>Object.entries(all.clans).filter(([,x])=>x.n&&x.n.toLowerCase()===key).sort((a,b)=>(a[1].t||0)-(b[1].t||0)||a[0].localeCompare(b[0])).map(([id])=>id);
+// Участие считается по записям: req — заявка, ok — принята, kick — исключён. Каждый пишет только в свой документ.
+const CUT=Date.UTC(2026,11,30); // кто вступил раньше, остаётся в клане без заявки
+const marked=(f,id,v)=>Object.values(all.clans).some(d=>d[f]?.[id]===v);
+const tag=c=>c.n.toLowerCase()+"|"+c.t;
+function eff(id){
+  const d=all.clans[id];if(!d)return null;
+  let c=[d.req,d.prev].find(r=>r&&marked("ok",id,tag(r)))||null;
+  if(!c&&d.n){const k=d.n.toLowerCase();if(d.t<CUT||!Object.values(all.clans).some(x=>x.n&&x.n.toLowerCase()===k&&x.t<d.t))c={n:d.n,t:d.t}}
+  return c&&!marked("kick",id,tag(c))?c:null;
+}
+const clanOf=id=>eff(id)?.n;
+const members=key=>Object.keys(all.clans).filter(id=>clanOf(id)?.toLowerCase()===key).sort((a,b)=>eff(a).t-eff(b).t||a.localeCompare(b));
+const isVet=(key,id)=>/^ветеран$/i.test(String(all.clans[members(key)[0]]?.roles?.[id]||""));
+const boss=key=>members(key)[0]===me||(members(key).includes(me)&&isVet(key,me));
+function mark(f,id,v){if(canWrite("clans"))put("clans",me,{...all.clans[me],[f]:{...all.clans[me]?.[f],[id]:v}})}
+function apply(n){
+  if(!canWrite("clans"))return;
+  const key=n.toLowerCase(),m=members(key),d=all.clans[me]||{},t=Date.now();
+  if(clanOf(me)?.toLowerCase()===key)return note("Вы уже в этом клане.");
+  if(!m.length){put("clans",me,{ok:d.ok,kick:d.kick,n,t});return note("Клан «"+n+"» создан, вы владелец.")}
+  put("clans",me,{...d,prev:d.req&&marked("ok",me,tag(d.req))?d.req:d.prev,req:{n:clanOf(m[0]),t}});note("Заявка отправлена владельцу и ветеранам клана.");
+}
 function roleOf(key,id){const m=members(key);return id===m[0]?"👑 Владелец":String(all.clans[m[0]]?.roles?.[id]||"Участник")}
 function drawRoles(){
-  const key=all.clans[me]?.n?.toLowerCase(),m=key?members(key):[],own=m[0]===me;
+  const key=clanOf(me)?.toLowerCase(),m=key?members(key):[],own=m[0]===me;
   $("roleBox").hidden=!own;if(!own)return;
   const sel=$("roleWho"),old=sel.value;sel.textContent="";
   m.slice(1).forEach(id=>{const o=el("option",name(id)+" — "+roleOf(key,id),sel);o.value=id});
@@ -772,14 +811,29 @@ $("roleGo").onclick=()=>{
 function clanCell(cell,key,title){
   const d=el("details","",cell);d.open=openClans.has(cell.closest?.("section")?.id+key);
   el("summary",title,d);
-  const who=members(key);
-  who.forEach(id=>el("p",name(id)+" — "+roleOf(key,id),d,"mute"));
+  const who=members(key),can=me&&boss(key);
+  who.forEach((id,i)=>{
+    const p=el("p",name(id)+" — "+roleOf(key,id),d,"mute");
+    if(can&&i&&id!==me&&(who[0]===me||!isVet(key,id)))el("button","Удалить",p).onclick=e=>{
+      const x=e.target;if(x.textContent==="Удалить"){x.textContent="Точно удалить?";return}
+      mark("kick",id,tag(eff(id)));
+    };
+  });
   if(!who.length)el("p","В клане пока никого нет.",d,"mute");
+  if(can)Object.entries(all.clans).forEach(([id,x])=>{
+    const r=x.req;if(!r||r.n.toLowerCase()!==key||marked("ok",id,tag(r))||marked("no",id,tag(r)))return;
+    const p=el("p","Заявка: "+name(id),d);
+    el("button","Принять",p).onclick=()=>mark("ok",id,tag(r));
+    el("button","Отклонить",p).onclick=()=>mark("no",id,tag(r));
+  });
+  const r=all.clans[me]?.req;
+  if(r&&r.n.toLowerCase()===key&&!who.includes(me))el("p",marked("no",me,tag(r))?"Вашу заявку отклонили.":marked("ok",me,tag(r))?"Вас исключили из клана.":"Ваша заявка ждёт решения.",d);
+  else if(me&&who.length&&!who.includes(me))el("button","Подать заявку",d).onclick=()=>apply(title.replace(/^\d+\. /,"").split(" 🏆")[0]);
   d.ontoggle=()=>openClans[d.open?"add":"delete"](cell.closest?.("section")?.id+key);
 }
 const openClans=new Set();
 function drawClans(){
-  const g={},{clan}=results();Object.entries(all.clans).forEach(([id,d])=>{if(d.n)(g[d.n.toLowerCase()]||=[d.n,[]])[1].push(name(id))});
+  const g={},{clan}=results();Object.keys(all.clans).forEach(id=>{const d=eff(id);if(d)(g[d.n.toLowerCase()]||=[d.n,[]])[1].push(name(id))});
   const box=$("clanList");box.textContent="";
   Object.entries(g).sort((a,b)=>(clan[b[0]]||0)-(clan[a[0]]||0)||b[1][1].length-a[1][1].length).forEach(([key,[n,who]],i)=>{clanCell(el("div","",box,"entry"),key,(i+1)+". "+n+" 🏆 "+(clan[key]||0)+" (участников: "+who.length+")")});
   if(!box.children.length)el("p","Кланов пока нет. Создайте первый.",box,"mute");
@@ -789,11 +843,10 @@ $("clanGo").onclick=async()=>{
   if(!n)return note("Введите название клана.");
   if(!me)return note("Войдите в аккаунт Twitch, чтобы вступить в клан.");
   if(!started)await connect();
-  note("Сохраняем клан…");const cur=all.clans[me];put("clans",me,cur?.n?.toLowerCase()===n.toLowerCase()?cur:{n,t:Date.now()});
-  queue["clans"+me].then(()=>{if($("liveMsg").textContent==="Сохраняем клан…"){note("Вы в клане «"+n+"».");$("clanIn").value=""}});
+  apply(n);$("clanIn").value="";
 };
 $("clanIn").onkeydown=e=>{if(e.key==="Enter")$("clanGo").onclick()};
-$("clanOut").onclick=()=>{if(me)put("clans",me,null)};
+$("clanOut").onclick=()=>{const d=all.clans[me];if(me&&d)put("clans",me,{ok:d.ok,kick:d.kick,no:d.no})};
 function board(){
   const cells=new Map();
   Object.entries(all.px).forEach(([id,d])=>{
@@ -840,7 +893,7 @@ function table(box,head,rows){
 }
 function drawLead(){
   const{clan,player}=results(),names={},members={};
-  Object.values(all.clans).forEach(d=>{if(!d.n)return;const k=d.n.toLowerCase();names[k]=d.n;members[k]=(members[k]||0)+1});
+  Object.keys(all.clans).forEach(id=>{const d=eff(id);if(!d)return;const k=d.n.toLowerCase();names[k]=d.n;members[k]=(members[k]||0)+1});
   Object.keys(clan).forEach(k=>names[k]||=k);
   const keys=Object.keys(names).sort((a,b)=>(clan[b]||0)-(clan[a]||0)||(members[b]||0)-(members[a]||0));
   table($("leadClans"),["Место","Клан","Трофеи","Игроков"],keys.map((k,i)=>[i+1,names[k],clan[k]||0,members[k]||0]));
@@ -849,10 +902,48 @@ function drawLead(){
   for(let n=Math.max(0,w.n-7);n<=w.n;n++)warBoard(n).forEach(v=>pix[v.id]=(pix[v.id]||0)+1);
   table($("leadPlayers"),["Место","Игрок","Трофеи","Пиксели"],[...new Set([...Object.keys(player),...Object.keys(pix)])].sort((a,b)=>(player[b]||0)-(player[a]||0)||(pix[b]||0)-(pix[a]||0)).slice(0,20).map((id,i)=>[i+1,name(id),player[id]||0,pix[id]||0]));
 }
-function draw(){drawDm();drawDur();drawRoles();drawLead();drawArt();drawChat();drawClans();drawPx();drawWar();drawMe();drawTools()}
+let onlyFr=false,feedSig="";
+const myFeed=()=>({p:[],l:{},c:[],...all.feed[me]});
+function save_(change){if(canWrite("feed"))put("feed",me,{...myFeed(),...change})}
+function drawFeed(){
+  const fr=all.dm[me]?.fr||[],bl=all.dm[me]?.bl||[],docs=Object.entries(all.feed),now=Date.now();
+  const posts=docs.flatMap(([by,d])=>(d.p||[]).map(p=>{
+    const key=by+"_"+p.t,likes=docs.filter(([,x])=>x.l?.[key]).length;
+    const com=docs.flatMap(([id,x])=>(x.c||[]).filter(c=>c.to===key&&!bl.includes(id)).map(c=>({...c,by:id}))).sort((a,b)=>a.t-b.t);
+    // рейтинг: отклики, близость автора и свежесть
+    const boost=1+likes*2+com.length*3+(fr.includes(by)?4:0)+(clanOf(me)&&clanOf(by)===clanOf(me)?3:0);
+    return{...p,by,key,likes,com,score:boost/Math.pow((now-p.t)/36e5+2,1.5)};
+  })).filter(p=>!bl.includes(p.by)&&(!onlyFr||fr.includes(p.by)||p.by===me)).sort((a,b)=>onlyFr?b.t-a.t:b.score-a.score).slice(0,50);
+  const next=JSON.stringify([onlyFr,posts.map(p=>[p.key,p.likes,p.com.length,myFeed().l[p.key]])]);
+  const box=$("feedList");if(next===feedSig||box.contains(document.activeElement)&&document.activeElement.tagName==="INPUT")return;feedSig=next;
+  box.textContent="";
+  posts.forEach(p=>{
+    const d=el("div","",box,"entry");
+    el("b",name(p.by),d);el("span"," "+new Date(p.t).toLocaleString("ru",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}),d,"mute");
+    el("p",p.x,d,"text");if(p.file)media({file:p.file,kind:p.kind,title:"Вложение"},d);
+    el("button",(myFeed().l[p.key]?"❤️ ":"🤍 ")+p.likes,d).onclick=()=>{const l={...myFeed().l};if(l[p.key])delete l[p.key];else l[p.key]=1;save_({l})};
+    if(p.by===me)el("button","Удалить пост",d).onclick=()=>save_({p:myFeed().p.filter(x=>x.t!==p.t)});
+    const det=el("details","",d);el("summary","💬 "+p.com.length,det);
+    p.com.forEach(c=>el("p",name(c.by)+": "+c.x,det));
+    const i=el("input","",det);i.maxLength=200;i.placeholder="Ответить и нажать Enter";
+    i.onkeydown=e=>{const x=i.value.trim();if(e.key!=="Enter"||!x)return;i.blur();save_({c:[...myFeed().c,{to:p.key,x,t:Date.now()}].slice(-100)})};
+  });
+  if(!posts.length)el("p",onlyFr?"Здесь появятся посты друзей.":"Постов пока нет. Напишите первый.",box,"mute");
+}
+[["fyBtn",false],["frBtn",true]].forEach(([b,v])=>$(b).onclick=()=>{onlyFr=v;$("fyBtn").setAttribute("aria-pressed",!v);$("frBtn").setAttribute("aria-pressed",v);drawFeed()});
+$("postGo").onclick=async()=>{
+  const x=$("postIn").value.trim(),f=$("postFile").files[0];if(!x&&!f)return note("Напишите текст или добавьте файл.");
+  if(!canWrite("feed"))return;const post={x,t:Date.now()};
+  $("postGo").disabled=true;
+  try{if(f){if(!assets)throw new Error("загрузка файлов недоступна");const r=await upload(f);post.file=r.id;post.kind=r.contentType.startsWith("video")?"video":"image"}
+    save_({p:[post,...myFeed().p].slice(0,50)});$("postIn").value="";$("postFile").value=""}
+  catch(e){note("Файл не загрузился: "+(e.message||"попробуйте ещё раз"))}
+  $("postGo").disabled=false;
+};
+function draw(){drawFeed();drawDm();drawDur();drawRoles();drawLead();drawArt();drawChat();drawClans();drawPx();drawWar();drawMe();drawTools()}
 function tab(t){[...$("tabs").children].forEach(b=>{b.setAttribute("aria-pressed",b.dataset.t===t);$(b.dataset.t).hidden=b.dataset.t!==t});draw()}
 [...$("tabs").children].forEach(b=>b.onclick=()=>tab(b.dataset.t));
-function enter(){$("gate").hidden=true;$("liveIn").hidden=false;connect();tab("tArt")}
+function enter(){$("gate").hidden=true;$("liveIn").hidden=false;connect();tab("tFeed")}
 function open(){
   $("live").hidden=false;const u=users[me];
   if(u?.tw&&$("liveIn").hidden)enter();else if(!u?.tw)$("twIn").value=u?.twitch||"";
@@ -905,7 +996,7 @@ setInterval(()=>{
 },500);
 $("war").onclick=e=>{
   const w=warNow();if(!w.on||!canWrite("cw")||!canWrite("clans")||warWait())return;
-  const mine=all.cw[me]?.w?.[w.n],clan=mine?.c||all.clans[me]?.n;
+  const mine=all.cw[me]?.w?.[w.n],clan=mine?.c||clanOf(me);
   if(!clan)return note("Сначала вступите в клан на вкладке «Кланы».");
   if(Object.keys(mine?.p||{}).length>=1500)return note("Вы достигли лимита 1500 пикселей за эту битву.");
   const[x,y]=point($("war"),e).map(v=>Math.floor(v/8));
@@ -916,7 +1007,7 @@ const ITEMS={snow:["Баннер «Метель»","",1,"linear-gradient(135deg,
 function drawMe(){
   const u=users[me];if(!u)return;
   const face=node=>paint(node,u.avatar,u.nick);face($("meFace"));face($("pFace"));
-  const res=results(),owned=(u.owned||[]).filter(k=>ITEMS[k]),earned=res.player[me]||0,left=Math.max(0,earned-owned.reduce((a,k)=>a+ITEMS[k][2],0)),clan=all.clans[me]?.n;
+  const res=results(),owned=(u.owned||[]).filter(k=>ITEMS[k]),earned=res.player[me]||0,left=Math.max(0,earned-owned.reduce((a,k)=>a+ITEMS[k][2],0)),clan=clanOf(me);
   $("banner").style.background=ITEMS[u.banner]?.[3]||"#55607f";$("pDeco").textContent=ITEMS[u.deco]?.[1]||"";$("pName").textContent=u.nick;
   const info=$("pInfo");info.textContent="";
   [u.about,u.twitch&&"Twitch: "+u.twitch,"Клан: "+(clan?clan+" (🏆 "+(res.clan[clan.toLowerCase()]||0)+"), роль: "+roleOf(clan.toLowerCase(),me):"нет"),"Трофеи игрока: "+earned+", свободно: "+left,"Короны: 👑 "+(u.crowns??10),
@@ -944,7 +1035,7 @@ function drawDm(){
   $("dmFriend").textContent=friend?"Убрать из друзей":has(sel,"fr",me)?"Принять в друзья":"Добавить в друзья";
   $("dmBlock").textContent=blocked?"Разблокировать":"Заблокировать";
   const invite=!blocked&&all.dm[sel]?.inv?.[me],box=$("dmInvIn");box.textContent="";
-  if(invite){const b=el("button","Вас зовут в клан «"+invite+"». Вступить",box);b.onclick=()=>{if(canWrite("clans"))put("clans",me,{n:invite,t:Date.now()})}}
+  if(invite){const b=el("button","Вас зовут в клан «"+invite+"». Вступить",box);b.onclick=()=>{if(canWrite("clans"))apply(invite)}}
   const msgs=[...(mine().m||[]).filter(m=>m.to===sel).map(m=>({...m,by:me})),...(blocked?[]:(all.dm[sel]?.m||[]).filter(m=>m.to===me).map(m=>({...m,by:sel})))].sort((a,b)=>a.t-b.t);
   const next=sel+JSON.stringify(msgs);if(next===sig)return;sig=next;
   const log=$("dmLog");log.textContent="";
@@ -954,7 +1045,7 @@ function drawDm(){
 $("dmFriend").onclick=()=>{const f=mine().fr||[];dmSave({fr:f.includes(sel)?f.filter(x=>x!==sel):[...f,sel]})};
 $("dmBlock").onclick=()=>{const b=mine().bl||[],on=b.includes(sel);dmSave({bl:on?b.filter(x=>x!==sel):[...b,sel],fr:(mine().fr||[]).filter(x=>x!==sel)});sig="";drawDm()};
 $("dmInvite").onclick=()=>{
-  const clan=all.clans[me]?.n;if(!clan)return note("Сначала вступите в клан.");
+  const clan=clanOf(me);if(!clan)return note("Сначала вступите в клан.");
   if(has(sel,"bl",me)||has(me,"bl",sel))return note("Нельзя: пользователь заблокирован.");
   if(dmSave({inv:{...mine().inv,[sel]:clan}}))note("Приглашение отправлено.");
 };
