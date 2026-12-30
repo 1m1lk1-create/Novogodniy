@@ -179,6 +179,7 @@ body.maint #gear{z-index:11}body.maint #console{z-index:11}
 <button class="btn" id="debug">🐞 Дебаг: проверить победителя</button>
 <button class="btn" id="saveText">Сохранить тексты и рекламу</button><label for="edMaint">Текст на время обновления</label><textarea id="edMaint" rows="3" maxlength="500"></textarea>
 <button class="btn" id="maintSave">Сохранить текст</button> <button class="btn" id="maintToggle"></button>
+<h3>Веселья</h3><p class="mute">Эффект увидят все, у кого сайт открыт.</p><div class="row" id="funBtns"><button data-fun="scare">👹 Скример</button><button data-fun="goofy">🤪 Goofy-ball mode</button><button data-fun="sausage">🌭 Сосисочный дождь</button><button data-fun="raid">⚔️ Рейд от Егорика</button></div>
 <p id="stats" class="mute"></p>
 <details><summary>➕ Добавить номинанта</summary>
 <label for="nNick">Никнейм</label><input id="nNick" maxlength="30">
@@ -296,7 +297,7 @@ async function upload(f){
 const TW=/^\w{3,25}$/;
 const sig=u=>JSON.stringify([u.nick,u.about||"",u.twitch||"",u.avatar||""]); // изменили анкету — проверка заново
 async function review(id,field){
-  const data={...users[id],ok:"",no:"",[field]:sig(users[id])};
+  const data={...users[id],ok:"",no:"",skip:"",[field]:sig(users[id])};
   try{await saveAny(id,data);users[id]=data;render();renderMod()}catch(e){$("modMsg").textContent="Не удалось сохранить. Нужны права редактора (Editor)."}
 }
 function team(u,e){return [u.nick,...(e.co||[]).map(x=>users[x]?.nick).filter(Boolean)].join(", ")}
@@ -410,6 +411,7 @@ async function start(){
   deleteAny=id=>db.doc("apps/"+id).delete();
   claude.use("assets").then(a=>{assets=a;$("fileBox").hidden=$("avaBox").hidden=!a;render()});
   saveTexts=d=>db.doc("site/texts").set(d);
+  saveFun=d=>db.doc("site/fun").set(d);db.doc("site/fun").onSnapshot(d=>{if(d.exists)runFun(d.data())},()=>{});
   saveMaint=d=>db.doc("site/maint").set(d);
   db.doc("site/maint").onSnapshot(d=>loadMaint(d.exists?d.data():null),()=>{});
   saveEnd=v=>db.doc("site/voting").set({end:v});
@@ -423,6 +425,25 @@ async function start(){
 }
 const HASH="bc88e5c537bd99e561ef402f2a6bf682eb9998f9a681ff90e7530677e1abf2af";
 let mod=false,armed="";
+let saveFun=null,lastFun=0,goofyTimer;
+function runFun({type,t}){
+  if(t===lastFun||Math.abs(Date.now()-t)>30000)return;lastFun=t;
+  let box=$("fun");if(!box){box=el("div","",document.body);box.id="fun"}
+  const calm=matchMedia("(prefers-reduced-motion: reduce)").matches,rnd=n=>Math.random()*n;
+  const gone=(n,ms)=>setTimeout(()=>n.remove(),ms);
+  const fly=(icon,count,frames,ms)=>{if(calm)return;for(let i=0;i<count;i++){const n=el("span",icon,box),f=frames();Object.assign(n.style,f.at);n.animate(f.path,{duration:ms+rnd(ms),delay:rnd(2000),fill:"both"});gone(n,ms*2+2000)}};
+  const title=x=>gone(el("p",x,box),4000);
+  if(type==="scare"){if(calm)return title("👹 БУ!");const n=el("div","👹",box,"scare");n.animate([{transform:"scale(.1)"},{transform:"scale(1.2)"}],{duration:250,fill:"both"});n.onclick=()=>n.remove();gone(n,2000)}
+  if(type==="sausage"){title("🌭 Сосисочный дождь!");fly("🌭",60,()=>({at:{left:rnd(95)+"%",top:"-60px"},path:[{transform:"none"},{transform:`translateY(${innerHeight+120}px) rotate(${rnd(720)}deg)`}]}),2500)}
+  if(type==="raid"){title("⚔️ Рейд от Егорика!");fly("🏃",40,()=>({at:{left:"-60px",top:rnd(90)+"%"},path:[{transform:"scaleX(-1)"},{transform:`translateX(${innerWidth+120}px) scaleX(-1)`}]}),2200)}
+  if(type==="goofy"){title("🤪 Goofy-ball mode!");document.body.classList.add("goofy");clearTimeout(goofyTimer);goofyTimer=setTimeout(()=>document.body.classList.remove("goofy"),15000);
+    fly("🤪",12,()=>{const x=rnd(innerWidth-60),h=innerHeight-60;return{at:{left:"0",top:"0"},path:[0,1,2,3,4,5,6].map(i=>({transform:`translate(${(x+i*90)%(innerWidth-50)}px,${i%2?h:rnd(h/2)}px) rotate(${i*120}deg)`}))}},6000)}
+}
+[...$("funBtns").children].forEach(b=>b.onclick=async()=>{
+  if(!mod)return;const fun={type:b.dataset.fun,t:Date.now()};
+  if(!saveFun)return runFun(fun);
+  try{await saveFun(fun);runFun(fun)}catch(e){$("modMsg").textContent="Не удалось запустить. Нужны права редактора (Editor)."}
+});
 const DEF={rules:`1. Участвовать может каждый, у кого есть аккаунт на сайте.
 2. В каждой категории (Музыка, Гейминг, Постройки, Рисунки) можно подать одну работу. Её можно изменить.
 3. Подавайте только свои работы. Чужие работы и плагиат удаляются.
@@ -567,11 +588,12 @@ function renderMod(){
   const list=$("modList");list.textContent="";if(!mod)return;
   el("h3","Анкеты на проверке",list);
   Object.entries(users).forEach(([id,u])=>{
-    if(!u.nick||u.ok===sig(u))return;
+    if(!u.nick||u.ok===sig(u)||u.skip===sig(u))return;
     const d=el("div","",list,"entry");
     el("p",u.nick+(u.twitch?" · Twitch: "+u.twitch:""),d);el("p",u.about||"О себе не заполнено",d,"mute");
     if(u.avatar)media({file:u.avatar,kind:"image",title:"Аватар"},d);
     el("button","Одобрить",d,"btn").onclick=()=>review(id,"ok");
+    el("button","Удалить заявку",d,"btn").onclick=()=>review(id,"skip");
   });
   let n=0;
   Object.entries(users).forEach(([id,u])=>C.forEach(c=>{
@@ -586,7 +608,7 @@ function renderMod(){
       x.onchange=()=>setCo(id,c[0],other,x.checked);
     });el("p",e.desc,d);media(e,d);if(e.link)el("p",e.link,d,"mute");
     const b=el("button",armed===key?"Точно удалить?":"Удалить номинанта",d,"btn");
-    b.onclick=()=>{if(armed!==key){armed=key;return renderMod()}armed="";remove(id,c[0])};
+    b.onclick=()=>{if(armed!==key){armed=key;b.textContent="Точно удалить?";return}armed="";b.disabled=true;remove(id,c[0])};
   }));
   $("stats").textContent="Участников: "+Object.keys(users).length+", заявок: "+n;
   const seen={},flags={};
@@ -612,7 +634,7 @@ async function remove(id,k){
   const items={...users[id].items};delete items[k];
   const data={...users[id],items};
   try{if(data.manual&&!Object.keys(items).length){await deleteAny(id);delete users[id]}else{await saveAny(id,data);users[id]=data}render();$("modMsg").textContent="Номинант удалён.";if(assets)[file,cover].forEach(f=>f&&assets.delete(f).catch(()=>{}))}
-  catch(e){$("modMsg").textContent="Нет прав на удаление. Владелец сайта должен выдать вам права редактора (Editor).";renderMod()}
+  catch(e){const t="Не удалось удалить ("+(e.message||e.code||"нет доступа")+"). Нужны права редактора (Editor) в базе.";renderMod();$("modMsg").textContent=t;say(t)}
 }
 $("enter").onclick=async()=>{
   const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode($("code").value.trim().toUpperCase()));
@@ -682,6 +704,13 @@ renderTexts();tick();render();start();
 #live table{width:100%;border-collapse:collapse}#live td,#live th{padding:6px;border-bottom:1px solid var(--line);text-align:left;overflow-wrap:anywhere}
 #live[hidden],#liveIn[hidden]{display:none}
 .face{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#9146ff center/cover;color:#fff;vertical-align:middle}
+ .dmRow{display:flex;gap:10px;align-items:center;width:100%;text-align:left;margin-top:6px}
+.dmRow>span:nth-child(2){flex:1;min-width:0}.dmRow b,.dmRow small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badge{background:#c4213f;color:#fff;border-radius:99px;padding:0 8px}
+.dmHead{display:flex;gap:10px;align-items:center}
+#dmLog{display:flex;flex-direction:column;gap:6px;max-height:45vh;overflow-y:auto;margin:8px 0}
+.msg{align-self:flex-start;max-width:80%;padding:6px 10px;border-radius:12px;background:#8882;overflow-wrap:anywhere}
+.msg.own{align-self:flex-end;background:#9146ff44}.msg p{margin:0}
 .face.big{width:86px;height:86px;font-size:2rem;border:4px solid var(--card)}
 #banner{position:relative;height:130px;border-radius:14px;display:flex;align-items:end;padding:8px;background:#55607f}
 #pDeco{font-size:2.4rem;margin-left:-22px}
@@ -700,6 +729,17 @@ renderTexts();tick();render();start();
 #pal{display:grid;grid-template-columns:repeat(16,1fr);gap:1px;margin:8px 0}
 #live #pal button{padding:0;aspect-ratio:1;border-radius:2px;border:1px solid #0004}
 #live #pal button[aria-pressed=true]{outline:3px solid var(--ink);z-index:1}
+#banner.aFlow{background-size:300% 100%!important;animation:aSlide 6s ease-in-out infinite alternate}
+#banner.aSlide{background-size:300% 100%!important;animation:aSlide 5s linear infinite alternate}
+#banner.aSnow{animation:aSnow 3s linear infinite}
+@keyframes aSlide{to{background-position:100% 0}}@keyframes aSnow{to{background-position:34px 68px}}
+#fun{position:fixed;inset:0;z-index:999;pointer-events:none;overflow:hidden}
+#fun span{position:absolute;font-size:2.5rem}
+#fun .scare{inset:0;display:grid;place-items:center;background:#000e;font-size:min(60vw,60vh);pointer-events:auto}
+#fun p{position:absolute;top:30%;width:100%;text-align:center;font-size:2rem;font-weight:700;color:#fff;background:#c4213f;padding:12px 0}
+body.goofy .box,body.goofy h1,body.goofy .ball{animation:goofy .7s ease-in-out infinite alternate}
+@keyframes goofy{from{transform:rotate(-2deg) scale(.98)}to{transform:rotate(2deg) scale(1.02)}}
+@media(prefers-reduced-motion:reduce){#banner,body.goofy *{animation:none!important}}
 </style>
 <button id="liveBtn">🟣 Онлайн</button>
 <aside id="live" hidden aria-label="Онлайн панель">
@@ -719,9 +759,12 @@ renderTexts();tick();render();start();
 <section id="tPx" hidden><p id="cool" role="status"></p><div id="pxWrap"><canvas id="px" class="zoom" width="1600" height="1600"></canvas></div><div class="row"><button id="zoom">Всё поле</button><span id="pos" class="mute"></span></div><div id="pal"></div><h3>Номинанты пиксель-батла</h3><div id="pxTop"></div></section>
 <section id="tWar" hidden><p id="warState" role="status"></p><p id="warCool"></p><div id="warWrap"><canvas id="war" width="800" height="800"></canvas></div><div id="warPal" class="row"></div><div id="warScore"></div></section>
 <section id="tLead" hidden><h3>Кланы</h3><div id="leadClans"></div><h3>Игроки</h3><div id="leadPlayers"></div></section>
-<section id="tDm" hidden><p class="mute">Переписка не секретная: все, у кого есть доступ к сайту, технически могут прочитать сообщения и открыть файлы.</p><div id="dmList" class="row"></div>
-<div id="dmBox" hidden><h3 id="dmName"></h3><div class="row"><button id="dmFriend"></button><button id="dmBlock"></button><button id="dmInvite">Пригласить в клан</button></div><div id="dmInvIn"></div><div id="dmLog"></div>
-<div class="row"><input id="dmIn" maxlength="300" placeholder="Сообщение" aria-label="Сообщение" style="flex:1;width:auto"><button id="dmGo">Отправить</button></div><label for="dmFile">Фото, GIF или видео (до 32 МБ)</label><input id="dmFile" type="file" accept="image/*,video/*"><p><a href="https://giphy.com" target="_blank" rel="noopener">Найти GIF на GIPHY</a> — скачайте его и прикрепите.</p></div></section>
+<section id="tDm" hidden><p class="mute">Переписка не секретная: все, у кого есть доступ к сайту, технически могут прочитать сообщения и открыть файлы.</p><div id="dmHome"><input id="dmFind" type="search" placeholder="Найти по нику" aria-label="Найти по нику">
+<div class="row" id="dmTabs"><button data-f="all" aria-pressed="true">Все</button><button data-f="fr" aria-pressed="false">Друзья</button><button data-f="req" aria-pressed="false">Заявки</button></div><div id="dmList"></div></div>
+<div id="dmBox" hidden><div class="dmHead"><button id="dmBack" aria-label="Назад к контактам">←</button><span class="face" id="dmFace"></span><h3 id="dmName"></h3></div>
+<details><summary>Действия</summary><div class="row"><button id="dmFriend"></button><button id="dmBlock"></button><button id="dmInvite">Пригласить в клан</button></div></details><div id="dmInvIn"></div><div id="dmLog"></div>
+<div class="row"><input id="dmIn" maxlength="300" placeholder="Сообщение" aria-label="Сообщение" style="flex:1;width:auto"><button id="dmGo">Отправить</button></div>
+<label for="dmFile">📎 Фото, GIF или видео (до 32 МБ)</label><input id="dmFile" type="file" accept="image/*,video/*"></div></section>
 <section id="tDur" hidden><p id="durInfo" role="status"></p><div class="row" id="durStart"><button data-s="0">Бесплатно</button><button data-s="1">Ставка 1 👑</button><button data-s="5">Ставка 5 👑</button></div><p id="botHand"></p><div id="durTable" class="row"></div><div id="durHand" class="row"></div><div class="row"><button id="durDone">Бито</button><button id="durTake">Беру</button></div></section>
 <section id="tMe" hidden><div id="banner"><span class="face big" id="pFace"></span><b id="pDeco"></b></div><h2 id="pName"></h2><div id="pInfo"></div><h3>Магазин украшений</h3><div id="shop" class="row"></div></section>
 <div id="modTools" class="row"></div>
@@ -1015,6 +1058,10 @@ const ITEMS={snow:["Баннер «Метель»","",5,bg("#8ecbff","#3655c9")]
 night:["Баннер «Полночь»","",20,bg("#0d1b4c","#6a4fb3")],candy:["Баннер «Леденец»","",15,"repeating-linear-gradient(45deg,#c4213f 0 16px,#fff 16px 32px)"],
 hat:["Шапка Санты","🎅",5],star:["Звезда","⭐",10],crown:["Корона","👑",20],tree:["Ёлка","🎄",5],flake:["Снежинка","❄️",5],deer:["Олень","🦌",15],gift:["Подарок","🎁",10],
 fgold:["Рамка «Золото»","",25,ring("#ffc94d","#ffc94d88"),"frame"],fice:["Рамка «Лёд»","",15,ring("#bfe9ff","#4aa8ff88"),"frame"],fholly:["Рамка «Остролист»","",20,ring("#1f8a4c","#c4213f"),"frame"],fneon:["Рамка «Неон»","",30,ring("#ff4fd8","#38e0ff"),"frame"]};
+Object.assign(ITEMS,{
+alive:["Баннер «Живое сияние»","",40,bg("#38e0a0","#7d3bb0")+","+bg("#3655c9","#38e0a0"),"banner","aFlow"],
+disco:["Баннер «Диско»","",50,"linear-gradient(90deg,#ff4fd8,#ffc94d,#38e0ff,#ff4fd8)","banner","aSlide"],
+snowfall:["Баннер «Снегопад»","",35,"radial-gradient(circle,#fff 2px,transparent 3px) 0 0/34px 34px,#24447a","banner","aSnow"]});
 const frameOf=id=>ITEMS[users[id]?.frame]?.[3]||"";
 let shopBusy=false;
 async function shopSave(change,msg){
@@ -1027,7 +1074,7 @@ function drawMe(){
   const u=users[me];if(!u)return;
   const face=node=>paint(node,u.avatar,u.nick);face($("meFace"));face($("pFace"));
   const res=results(),owned=(u.owned||[]).filter(k=>ITEMS[k]),earned=res.player[me]||0,coins=u.crowns??10,cups=u.cups||0,wait=(u.cupAt||0)+36e5-Date.now(),clan=clanOf(me);
-  $("banner").style.background=ITEMS[u.banner]?.[3]||"#55607f";$("pDeco").textContent=ITEMS[u.deco]?.[1]||"";$("pName").textContent=u.nick;
+  $("banner").style.background=ITEMS[u.banner]?.[3]||"#55607f";$("banner").className=ITEMS[u.banner]?.[5]||"";$("pDeco").textContent=ITEMS[u.deco]?.[1]||"";$("pName").textContent=u.nick;
   const info=$("pInfo");info.textContent="";
   [u.about,u.twitch&&"Twitch: "+u.twitch,"Клан: "+(clan?clan+" (🏆 "+(res.clan[clan.toLowerCase()]||0)+"), роль: "+roleOf(clan.toLowerCase(),me):"нет"),"Трофеи за битвы: "+earned,"Кубки: 🏆 "+cups,"Короны: 👑 "+coins,
    "Пикселей на общем поле: "+[...board().values()].filter(v=>v.id===me).length,"Работы: "+(Object.values(u.items||{}).map(e=>e.title).join(", ")||"нет")].filter(Boolean).forEach(t=>el("p",t,info));
@@ -1039,33 +1086,57 @@ function drawMe(){
   swap.onclick=()=>shopSave({cups:cups-1,crowns:coins+5},"Вы получили 5 корон.");
   Object.entries(ITEMS).forEach(([k,[title,icon,price,,type]])=>{
     const slot=type||(icon?"deco":"banner"),have=owned.includes(k),on=u[slot]===k;
-    const b=el("button",(icon?icon+" ":"")+title+" — "+(on?"снять":have?"надеть":price+" 👑"),shop);b.disabled=!have&&coins<price;
-    b.onclick=()=>shopSave({owned:have?owned:[...owned,k],crowns:have?coins:coins-price,[slot]:on?"":k},have?"Профиль обновлён.":"Куплено!");
+    const b=el("button",(icon?icon+" ":"")+title+" — "+(on?"снять":have?"надеть":(mod?"бесплатно":price+" 👑")),shop);b.disabled=!have&&!mod&&coins<price;
+    b.onclick=()=>shopSave({owned:have?owned:[...owned,k],crowns:have||mod?coins:coins-price,[slot]:on?"":k},have?"Профиль обновлён.":"Куплено!");
   });
 }
 let sel="",sig="";
 const mine=()=>all.dm[me]||{},has=(id,k,who)=>!!all.dm[id]?.[k]?.includes(who);
 function dmSave(change){if(!canWrite("dm"))return false;put("dm",me,{m:[],fr:[],bl:[],inv:{},...mine(),...change});return true}
+let dmFilter="all";const drafts={};
+const incoming=id=>has(me,"bl",id)?[]:(all.dm[id]?.m||[]).filter(m=>m.to===me);
+const thread=id=>[...(mine().m||[]).filter(m=>m.to===id).map(m=>({...m,by:me})),...incoming(id).map(m=>({...m,by:id}))].sort((a,b)=>a.t-b.t);
+const unread=id=>incoming(id).filter(m=>m.t>(mine().rd?.[id]||0)).length;
+const asks=id=>has(id,"fr",me)&&!has(me,"fr",id)&&!has(me,"bl",id);
+const when=t=>new Date(t).toLocaleString("ru",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+function openDm(id){drafts[sel]=$("dmIn").value;sel=id;sig="";$("dmIn").value=drafts[id]||"";$("dmFile").value="";drawDm()}
 function drawDm(){
+  const ids=Object.keys(users).filter(id=>id!==me&&!id.startsWith("nom-")),find=$("dmFind").value.trim().toLowerCase();
+  const last=Object.fromEntries(ids.map(id=>[id,thread(id).pop()]));
+  const total=ids.reduce((a,id)=>a+unread(id),0),reqs=ids.filter(asks).length;
+  $("tabs").querySelector('[data-t="tDm"]').textContent="💬 Контакты"+(total?" ("+total+")":"");
+  $("dmTabs").querySelector('[data-f="req"]').textContent="Заявки"+(reqs?" ("+reqs+")":"");
+  $("dmHome").hidden=!!users[sel];$("dmBox").hidden=!users[sel];
   const list=$("dmList");list.textContent="";
-  Object.keys(users).filter(id=>id!==me&&!id.startsWith("nom-")).sort((a,b)=>has(me,"fr",b)-has(me,"fr",a)).forEach(id=>{
-    const b=el("button",(has(me,"fr",id)&&has(id,"fr",me)?"🤝 ":has(id,"fr",me)?"➕ ":"")+(has(me,"bl",id)?"🚫 ":"")+name(id),list);
-    b.setAttribute("aria-pressed",id===sel);b.onclick=()=>{sel=id;sig="";drawDm()};
+  ids.filter(id=>(users[id].nick||"").toLowerCase().includes(find)&&(dmFilter==="all"||(dmFilter==="fr"?has(me,"fr",id):asks(id))))
+    .sort((a,b)=>(last[b]?.t||0)-(last[a]?.t||0)||has(me,"fr",b)-has(me,"fr",a)||name(a).localeCompare(name(b))).forEach(id=>{
+    const row=el("button","",list,"dmRow"),f=el("span","",row,"face");paint(f,users[id].avatar,users[id].nick);f.style.boxShadow=frameOf(id);
+    const t=el("span","",row),m=last[id],n=unread(id);
+    el("b",(has(me,"fr",id)&&has(id,"fr",me)?"🤝 ":"")+(has(me,"bl",id)?"🚫 ":"")+name(id),t);
+    el("small",asks(id)?"Хочет добавить вас в друзья":m?(m.by===me?"Вы: ":"")+(m.x||"📎 Вложение"):"Нет сообщений",t,"mute");
+    if(n)el("span",n,row,"badge");
+    row.onclick=()=>openDm(id);
   });
-  if(!list.children.length)el("p","Других участников пока нет.",list,"mute");
-  $("dmBox").hidden=!users[sel];if(!users[sel])return;
+  if(!list.children.length)el("p",find?"Никого не нашли. Проверьте ник.":dmFilter==="fr"?"Друзей пока нет. Откройте контакт и добавьте его.":dmFilter==="req"?"Новых заявок нет.":"Других участников пока нет.",list,"mute");
+  if(!users[sel])return;
   const blocked=has(me,"bl",sel),friend=has(me,"fr",sel);
-  $("dmName").textContent=name(sel);
+  $("dmName").textContent=name(sel);paint($("dmFace"),users[sel].avatar,users[sel].nick);$("dmFace").style.boxShadow=frameOf(sel);
   $("dmFriend").textContent=friend?"Убрать из друзей":has(sel,"fr",me)?"Принять в друзья":"Добавить в друзья";
   $("dmBlock").textContent=blocked?"Разблокировать":"Заблокировать";
   const invite=!blocked&&all.dm[sel]?.inv?.[me],box=$("dmInvIn");box.textContent="";
   if(invite){const b=el("button","Вас зовут в клан «"+invite+"». Вступить",box);b.onclick=()=>{if(canWrite("clans"))apply(invite)}}
-  const msgs=[...(mine().m||[]).filter(m=>m.to===sel).map(m=>({...m,by:me})),...(blocked?[]:(all.dm[sel]?.m||[]).filter(m=>m.to===me).map(m=>({...m,by:sel})))].sort((a,b)=>a.t-b.t);
-  const next=sel+JSON.stringify(msgs);if(next===sig)return;sig=next;
-  const log=$("dmLog");log.textContent="";
-  msgs.forEach(m=>{const d=el("div","",log);el("b",name(m.by)+": ",d);d.append(m.x||"");media({file:m.file,kind:m.kind,title:"Вложение"},d)});
-  log.scrollTop=log.scrollHeight;
+  const msgs=thread(sel),next=sel+JSON.stringify(msgs),visible=!$("tDm").hidden&&!$("live").hidden;
+  if(next!==sig){
+    sig=next;const log=$("dmLog");log.textContent="";
+    msgs.forEach(m=>{const d=el("div","",log,m.by===me?"msg own":"msg");el("p",m.x||"",d);media({file:m.file,kind:m.kind,title:"Вложение"},d);el("small",when(m.t),d,"mute")});
+    if(!msgs.length)el("p","Напишите первое сообщение.",log,"mute");
+    log.scrollTop=log.scrollHeight;
+  }
+  if(visible&&loadedCols.dm&&unread(sel))dmSave({rd:{...mine().rd,[sel]:Math.max(...incoming(sel).map(m=>m.t))}});
 }
+$("dmFind").oninput=drawDm;
+$("dmBack").onclick=()=>openDm("");
+[...$("dmTabs").children].forEach(b=>b.onclick=()=>{dmFilter=b.dataset.f;[...$("dmTabs").children].forEach(x=>x.setAttribute("aria-pressed",x===b));drawDm()});
 $("dmFriend").onclick=()=>{const f=mine().fr||[];dmSave({fr:f.includes(sel)?f.filter(x=>x!==sel):[...f,sel]})};
 $("dmBlock").onclick=()=>{const b=mine().bl||[],on=b.includes(sel);dmSave({bl:on?b.filter(x=>x!==sel):[...b,sel],fr:(mine().fr||[]).filter(x=>x!==sel)});sig="";drawDm()};
 $("dmInvite").onclick=()=>{
@@ -1079,11 +1150,11 @@ $("dmGo").onclick=async()=>{
   if(!canWrite("dm"))return;
   const m={to,t:Date.now(),x};$("dmGo").disabled=true;
   try{if(f){if(!assets)throw new Error("загрузка файлов здесь недоступна");note("Загружаем…");const r=await upload(f);m.file=r.id;m.kind=r.contentType.startsWith("video")?"video":"image"}
-    dmSave({m:[...(mine().m||[]),m].slice(-60)});$("dmIn").value="";$("dmFile").value="";note("")}
+    dmSave({m:[...(mine().m||[]),m].slice(-60)});if(sel===to){$("dmIn").value="";$("dmFile").value=""}else drafts[to]="";note("")}
   catch(e){note("Не отправлено: "+(e.message||"ошибка"))}
   $("dmGo").disabled=false;
 };
-$("dmIn").onkeydown=e=>{if(e.key==="Enter")$("dmGo").onclick()};
+$("dmIn").onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing&&!$("dmGo").disabled)$("dmGo").onclick()};
 let game=null,durMsg="",busy=false;
 const SUIT="♠♣♥♦",crowns=()=>users[me]?.crowns??10,label=c=>({11:"В",12:"Д",13:"К",14:"Т"}[c.r]||c.r)+SUIT[c.s];
 const beats=(d,a)=>d.s===a.s&&d.r>a.r||d.s===game.trump&&a.s!==game.trump;
