@@ -107,7 +107,7 @@ body.maint #gear{z-index:11}body.maint #console{z-index:11}
 <p>Выберите ёлочный шар, чтобы посмотреть работы и подать свою.</p>
 </header>
 <aside class="ad" id="ad1"></aside>
-<nav id="home" aria-label="Разделы"><button data-v="vContest">🏆<span>Конкурсы</span></button><button data-v="vCases">🎁<span>Кейсы</span></button><button data-v="vTrade">🔁<span>Трейды</span></button><button data-v="vAch">🎖️<span>Достижения</span></button><button id="themeBtn" aria-expanded="false">🎨<span>Тема</span></button></nav>
+<nav id="home" aria-label="Разделы"><button data-v="vContest">🏆<span>Конкурсы</span></button><button data-v="vCases">🎁<span>Кейсы</span></button><button data-v="vTrade">🔁<span>Трейды</span></button><button data-v="vAch">🎖️<span>Награды</span></button><button id="themeBtn" aria-expanded="false">🎨<span>Тема</span></button></nav>
 <div id="themes" class="box" hidden></div>
 <p id="msg" role="status">Загружаем…</p>
 <div id="vContest"><h2 class="vt">Все номинации</h2>
@@ -862,6 +862,18 @@ body:has(#live:not([hidden])) #act:not(.open) #actGrip{display:none}
 @keyframes shine{55%,100%{translate:100% 0}}
 .e1:before{content:"🎆"}.e2:before{content:"🐉"}.e3:before{content:"🪐"}.e4:before{content:"💎"}.e5:before{content:"👑"}.e6:before{content:"💥"}.e7:before{content:"🔥"}.e8:before{content:"🌕"}
 @media(prefers-reduced-motion:reduce){.lux,.lux:after{animation:none!important}}
+</style>
+<style>
+body{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+#home{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;gap:2px;margin:0;padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px));background:var(--card);border-top:1px solid var(--line);justify-content:center}
+#home button{flex:1;max-width:110px;min-width:0;border:0;background:none;border-radius:12px;padding:6px 0;font-size:1.35rem}
+#home span{font-size:.68rem;overflow:hidden;text-overflow:ellipsis}
+#themes{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:6;margin:0}
+#themes[hidden]{display:none}
+#pop{bottom:calc(90px + env(safe-area-inset-bottom,0px))}
+.hint{background:var(--card);border-left:4px solid var(--accent);border-radius:10px;padding:10px 12px;margin:14px 0}
+#groups{margin-bottom:6px}#groups .chip{flex:1;font-weight:700;padding:10px 4px}
+#tabs [hidden]{display:none}
 </style>
 <button id="liveBtn">🟣 Онлайн</button>
 <aside id="live" hidden aria-label="Онлайн панель">
@@ -1791,6 +1803,24 @@ bell.onclick=()=>{
 };
 addEventListener("keydown",e=>{if(e.key==="Escape")panel.hidden=true});
 setInterval(checkNotes,3000);
+
+// ПРОСТОЙ ИНТЕРФЕЙС: вкладки по трём группам и подсказка в каждом разделе
+const GROUPS={talk:["💬 Общение",["tChat","tDm","tFeed","tPub","tFav"]],play:["🎮 Игры",["tDur","tPx","tArt"]],clan:["🛡️ Кланы",["tClan","tWar","tLead"]]};
+const groupRow=el("div","",document.body,"row");groupRow.id="groups";$("tabs").before(groupRow);
+function syncGroup(t){
+  const g=Object.keys(GROUPS).find(k=>GROUPS[k][1].includes(t));
+  [...groupRow.children].forEach(b=>b.setAttribute("aria-pressed",b.dataset.g===g));
+  [...$("tabs").children].forEach(b=>b.hidden=!g||!GROUPS[g][1].includes(b.dataset.t));
+}
+Object.entries(GROUPS).forEach(([k,[title,list]])=>{const b=el("button",title,groupRow,"chip");b.dataset.g=k;b.onclick=()=>tab(list[0])});
+const baseTab=tab;tab=t=>{baseTab(t);if(t!=="tMe")syncGroup(t)};
+syncGroup("tFeed");
+setInterval(()=>groupRow.firstChild.classList.toggle("dot",!!$("tabs").querySelector('[data-t="tDm"].dot')),1500);
+const HINTS={vContest:"1. Создайте профиль → 2. Выберите номинацию и отправьте работу → 3. Голосуйте за других.",
+vCases:"Выберите кейс, откройте его и наденьте выпавший баннер.",
+vTrade:"Выберите игрока, что отдаёте и что получаете. Корону-другую можно доплатить.",
+vAch:"Выполняйте задания. Под каждым видно, сколько осталось."};
+Object.entries(HINTS).forEach(([id,t])=>$(id).prepend(el("p",t,$(id),"hint")));
 
 // ТЕМЫ: фон, карточки, текст, приглушённый, кнопки, ссылки, рамки, акцент, тёмная
 const THEMES={auto:["Как на устройстве"],
