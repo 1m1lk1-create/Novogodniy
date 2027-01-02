@@ -1009,15 +1009,15 @@ function meowTotal(id){const m=all.chat[id]?.m||[];return Math.max(users[id]?.me
 function link(f,id){if(!users[id])return;f.dataset.uid=id;f.tabIndex=0;f.setAttribute("role","button");f.setAttribute("aria-label","Открыть профиль: "+name(id))}
 const openFace=e=>{const f=e.target.closest?.(".face[data-uid]");if(!f||(e.type==="keydown"&&e.key!=="Enter"&&e.key!==" "))return;e.preventDefault();e.stopPropagation();window.openUser(f.dataset.uid)};
 addEventListener("click",openFace,true);addEventListener("keydown",openFace,true);
-document.head.insertAdjacentHTML("beforeend","<style>.face[data-uid]{cursor:pointer}.meowN{display:inline-block;margin-left:8px;font-size:.75rem;opacity:.75;white-space:nowrap}</style>");
+document.head.insertAdjacentHTML("beforeend","<style>.cmIco{flex:none;width:28px;font-size:22px;line-height:36px;text-align:center;align-self:flex-end;font-family:NMIcons,sans-serif}.face[data-uid]{cursor:pointer}.meowN{display:inline-block;margin-left:8px;font-size:.75rem;opacity:.75;white-space:nowrap}</style>");
 function drawChat(){
   const log=$("chatLog"),top=log.scrollTop,bottom=!log.children.length||log.scrollHeight-top-log.clientHeight<60;log.textContent="";
   let day="",prev=null;
   Object.entries(all.chat).flatMap(([id,d])=>(d.m||[]).map(m=>({id,...m}))).sort((a,b)=>a.t-b.t).slice(-100).forEach(m=>{
     const dd=dayName(m.t);if(dd!==day){day=dd;prev=null;el("div",dd,log,"day")}
     const next=prev&&prev.id===m.id&&m.t-prev.t<3e5,own=m.id===me,row=el("div","",log,"cm"+(own?" own":"")+(next?" next":""));prev=m;
-    const f=el("span","",row,"face");if(!next){paint(f,users[m.id]?.avatar,users[m.id]?.nick);f.style.boxShadow=frameOf(m.id);link(f,m.id)}
-    const bub=el("div","",row,"bub");if(!next&&!own)el("b",name(m.id),bub);if(!next)pvTag(m.id,bub);el("span",String(m.x),bub);if(m.mc)el("span","🐾 мяв × "+m.mc,bub,"meowN");
+    const ico=ITEMS[users[m.id]?.deco]?.[1];if(ico)el("span",next?"":ico,row,"cmIco");const f=el("span","",row,"face");if(!next){paint(f,users[m.id]?.avatar,users[m.id]?.nick);f.style.boxShadow=frameOf(m.id);link(f,m.id)}
+    const bub=el("div","",row,"bub");if(!next&&!own)el("b",users[m.id]?.nick||"Гость",bub);if(!next)pvTag(m.id,bub);el("span",String(m.x),bub);if(m.mc)el("span","🐾 мяв × "+m.mc,bub,"meowN");
     el("small",new Date(m.t).toLocaleTimeString("ru",{hour:"2-digit",minute:"2-digit"}),bub);
     if(mod){const x=el("button","✕",row);x.setAttribute("aria-label","Удалить сообщение");x.onclick=()=>put("chat",m.id,{m:(all.chat[m.id].m||[]).filter(y=>y.t!==m.t)})}
   });
