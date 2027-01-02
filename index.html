@@ -143,7 +143,12 @@ body.maint #gear{z-index:11}body.maint #console{z-index:11}
 <label for="twitch">Twitch: имя канала (необязательно)</label><input id="twitch" maxlength="25" placeholder="my_channel">
 <div id="avaBox" hidden><label for="ava">Аватарка (фото)</label><input id="ava" type="file" accept="image/*"></div>
 <button class="btn" id="saveAcc">Создать аккаунт</button>
-</section></div>
+</section>
+<section class="box"><h2>Комментарии в моём профиле</h2><label for="pvPage">Кто видит мою страницу</label><select id="pvPage"><option value="all">Все</option><option value="fr">Только друзья</option><option value="no">Никто</option></select><label for="pvCom">Кто может комментировать</label><select id="pvCom"><option value="all">Все</option><option value="fr">Только друзья</option><option value="no">Никто</option></select><div id="myWall"></div><div id="myBlocked"></div></section>
+<section class="box"><h2>Профили игроков</h2><input id="uFind" type="search" placeholder="Найти по нику" aria-label="Найти по нику"><div id="uList" class="row"></div></section>
+</div>
+<div id="vUser" hidden><button class="chip" id="uBack">← Назад</button><section class="box"><h2 id="uName"></h2><div id="uInfo"></div></section>
+<section class="box" id="uWallBox"><h2>Комментарии</h2><div id="uWrite"><textarea id="uIn" rows="3" maxlength="300" placeholder="Ваш комментарий" aria-label="Ваш комментарий"></textarea><button class="btn" id="uGo">Отправить</button></div><p id="uMsg" role="status"></p><div id="uWall"></div></section></div>
 <div id="vDeco" hidden><div id="tryBar" class="item" role="status" hidden></div><p id="decoMsg" role="status"></p>
 <section class="box"><h2>Короны</h2><p id="decoBal"></p><div id="gifts" class="row"></div></section>
 <section class="box"><h2>Мои украшения</h2><div id="myItems"></div></section>
@@ -350,13 +355,13 @@ function render(){
       const b=el("button","",list,"rec"),v=el("div","",b,"vinyl");
       paint(el("span","",v),e.cover||u.avatar,u.nick);
       el("b",e.title,b);el("div",team(u,e),b,"mute");
-      b.onclick=()=>{insert(u,e,id);$("pvote").textContent="";voteBtn($("pvote"),id);$("player").scrollIntoView({behavior:"smooth",block:"nearest"})};
+      b.onclick=()=>{insert(u,e,id);$("pvote").textContent="";voteBtn($("pvote"),id);el("button","👤 Профиль автора",$("pvote"),"chip").onclick=()=>window.openUser(id);$("player").scrollIntoView({behavior:"smooth",block:"nearest"})};
       return;
     }
     const d=el("div","",list,"entry");el("h3",e.title,d);
     el("p",team(u,e)+(u.about?" ("+u.about+")":""),d,"mute");el("p",e.desc,d);media(e,d);
     [u,...(e.co||[]).map(x=>users[x])].forEach(p=>{if(p&&TW.test(p.twitch||"")){const t=el("a","Twitch: "+p.twitch,el("p","",d));t.href="https://www.twitch.tv/"+p.twitch;t.target="_blank";t.rel="noopener"}});
-    voteBtn(d,id);
+    voteBtn(d,id);el("button","👤 Профиль автора",d,"chip").onclick=()=>window.openUser(id);
     if(/^https:\/\//.test(e.link)){const a=el("a","Открыть работу",d);a.href=e.link;a.target="_blank";a.rel="noopener"}
   });
   $("pvote").textContent="";if(music&&playing)voteBtn($("pvote"),playing);
@@ -896,7 +901,7 @@ body{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 #banner.f1:before,#banner.f2:before,#banner.f3:before{font-size:4.5rem}
 </style>
 <style>
-#vNary[hidden],#home button[hidden]{display:none}#home span{white-space:normal;line-height:1.15}#shop{flex-wrap:wrap}#myItems .item,#tryBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:6px 0}#nDrop .tile{width:180px;margin:12px auto 0}
+#vNary[hidden],#uWall .acts button,#myWall .acts button{font:inherit;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}#home button[hidden]{display:none}#home span{white-space:normal;line-height:1.15}#shop{flex-wrap:wrap}#myItems .item,#tryBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:6px 0}#nDrop .tile{width:180px;margin:12px auto 0}
 #console input[type=number]{width:100%;padding:8px;margin-bottom:6px;font:inherit}
 .n1:before{content:"⛓️"}.n2:before{content:"🍵"}.n3:before{content:"🌤️"}.n4:before{content:"🕊️"}
 .n1:before,.n2:before,.n3:before{position:absolute;right:10px;top:50%;translate:0 -50%;font-size:2.4rem}
@@ -939,7 +944,7 @@ body{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 <section id="tLead" hidden><h3>Кланы</h3><div id="leadClans"></div><h3>Игроки</h3><div id="leadPlayers"></div></section>
 <section id="tDm" hidden><p class="mute">Переписка не секретная: все, у кого есть доступ к сайту, технически могут прочитать сообщения и открыть файлы.</p><div id="dmHome"><input id="dmFind" type="search" placeholder="Найти по нику" aria-label="Найти по нику">
 <div class="row" id="dmTabs"><button data-f="all" aria-pressed="true">Все</button><button data-f="fr" aria-pressed="false">Друзья</button><button data-f="req" aria-pressed="false">Заявки</button></div><div id="dmList"></div></div>
-<div id="dmBox" hidden><div class="dmHead"><button id="dmBack" aria-label="Назад к контактам">←</button><span class="face" id="dmFace"></span><h3 id="dmName"></h3><span id="dmFire"></span><button id="callBtn" aria-label="Позвонить">📞 Звонок</button></div>
+<div id="dmBox" hidden><div class="dmHead"><button id="dmBack" aria-label="Назад к контактам">←</button><span class="face" id="dmFace"></span><h3 id="dmName"></h3><button id="dmProf" aria-label="Открыть профиль">👤</button><span id="dmFire"></span><button id="callBtn" aria-label="Позвонить">📞 Звонок</button></div>
 <details><summary>Действия</summary><div class="row"><button id="dmFriend"></button><button id="dmBlock"></button><button id="dmInvite">Пригласить в клан</button></div></details><div id="dmInvIn"></div><div id="dmLog"></div>
 <div class="row"><input id="dmIn" maxlength="300" placeholder="Сообщение" aria-label="Сообщение" style="flex:1;width:auto"><button id="dmGo">Отправить</button></div>
 <label for="dmFile">📎 Фото, GIF или видео (до 32 МБ)</label><input id="dmFile" type="file" accept="image/*,video/*"></div></section>
@@ -1251,8 +1256,9 @@ function acts(parent,key,like=true){
   }
 }
 function find(key){
-  const[k,by,t]=key.split("|"),src={f:["feed","p","Лента"],fc:["feed","c","Ответ в ленте"],p:["pub","p","Паблик"],pc:["pub","c","Комментарий в паблике"],d:["dm","m","Личное сообщение"]}[k];
+  const[k,by,t]=key.split("|"),src={f:["feed","p","Лента"],fc:["feed","c","Ответ в ленте"],p:["pub","p","Паблик"],pc:["pub","c","Комментарий в паблике"],d:["dm","m","Личное сообщение"],w:["soc","w","Комментарий в профиле"]}[k];
   const m=src&&all[src[0]][by]?.[src[1]]?.find(x=>String(x.t)===t);
+  if(k==="w"&&m&&!mod&&(!canView(m.to)||wallCfg(m.to).hide[by+"|"+t]))return;
   return m&&{...m,by,where:src[2],kindKey:k};
 }
 function card(box,key,m){
@@ -1311,7 +1317,7 @@ function row_(row,id,m,n){
   if(n)el("span",n,bottom,"badge");
 }
 window.liveMod=()=>{if(mod)connect();if(started)draw()}; // онлайн-скрипт в своей области видимости
-function draw(){drawFav();drawRep();drawPub();drawFeed();drawDm();drawDur();drawRoles();drawLead();drawArt();drawChat();drawClans();drawPx();drawWar();drawMe();drawTools()}
+function draw(){drawFav();drawRep();drawPub();drawFeed();drawDm();drawDur();drawRoles();drawLead();drawArt();drawChat();drawClans();drawPx();drawWar();drawMe();drawWall();drawTools()}
 function tab(t){tryOn="";[...$("tabs").children].forEach(b=>{b.setAttribute("aria-pressed",b.dataset.t===t);$(b.dataset.t).hidden=b.dataset.t!==t});draw()}
 [...$("tabs").children].forEach(b=>b.onclick=()=>tab(b.dataset.t));
 function enter(){$("gate").hidden=true;$("liveIn").hidden=false;connect();tab("tFeed")}
@@ -1396,7 +1402,9 @@ setInterval(()=>{if(page==="vMe"||page==="vDeco")drawMe()},30000);
 function drawMe(){
   const u=users[me];$("meCard").hidden=!u;
   if(!u){$("decoBal").textContent="Сначала создайте профиль во вкладке «Мой профиль».";["gifts","shop","myItems","pInfo"].forEach(id=>$(id).textContent="");$("tryBar").hidden=true;return}
-  const face=node=>paint(node,u.avatar,u.nick);face($("meFace"));face($("pFace"));
+  const face=node=>paint(node,u.avatar,u.nick);face($("meFace"));
+  if(page==="vUser")return; // баннер сейчас занят чужим профилем
+  face($("pFace"));
   const res=results(),owned=(u.owned||[]).filter(k=>ITEMS[k]),earned=res.player[me]||0,coins=u.crowns??10,cups=u.cups||0,wait=(u.cupAt||0)+36e5-Date.now(),clan=clanOf(me);
   if(owned.includes(tryOn))tryOn="";
   const look=tryOn?{...u,[slotOf(tryOn)]:tryOn}:u; // примерка ничего не сохраняет
@@ -1552,6 +1560,7 @@ function drawDur(){
 [...$("durStart").children].forEach(b=>b.onclick=()=>start(+b.dataset.s));
 $("durDone").onclick=()=>{endBout(false);drawDur()};
 $("durTake").onclick=()=>{endBout(true);drawDur()};
+$("dmProf").onclick=()=>openUser(sel);
 $("meBtn").onclick=()=>{closeLive();show("vMe")};
 const debugInfo=el("p","",$("live"),"mute");$("liveIn").before(debugInfo);
 function drawDebug(){
@@ -1757,13 +1766,88 @@ function drawAch(){
 
 // РАЗДЕЛЫ
 let page="vContest";
+// ЧУЖИЕ ПРОФИЛИ И КОММЕНТАРИИ
+// комментарий лежит в записи автора, настройки и удалённое хозяином — в записи хозяина
+let viewId="",backTo="vMe",wallSig="";
+const wallCfg=id=>({page:"all",com:"all",hide:{},...all.soc[id]?.wall});
+const friends=(a,b)=>has(a,"fr",b)&&has(b,"fr",a);
+const allowed=(owner,rule)=>owner===me||mod||(!has(owner,"bl",me)&&(rule==="all"||(rule==="fr"&&!!me&&friends(owner,me))));
+const canView=id=>allowed(id,wallCfg(id).page);
+const canComment=id=>!!users[me]&&!banned_(me)&&canView(id)&&allowed(id,wallCfg(id).com);
+const comments=owner=>Object.entries(all.soc).flatMap(([by,d])=>(d.w||[]).filter(c=>c.to===owner).map(c=>({...c,by})))
+  .filter(c=>!wallCfg(owner).hide[c.by+"|"+c.t]&&!gone("w",c.by,c.t)&&!has(owner,"bl",c.by)).sort((a,b)=>b.t-a.t);
+const socPut=change=>{if(!canWrite("soc"))return false;put("soc",me,{...mySoc(),...change});return true};
+const setWall=change=>socPut({wall:{...wallCfg(me),...change}});
+window.openUser=id=>{
+  if(id===me){closeLive();return show("vMe")}
+  if(page!=="vUser")backTo=page;
+  viewId=id;wallSig="";$("uIn").value=$("uMsg").textContent="";closeLive();show("vUser");scrollTo(0,0);
+};
+function wallList(box,owner){
+  box.textContent="";const list=comments(owner);
+  list.forEach(c=>{
+    const key="w|"+c.by+"|"+c.t,d=el("div","",box,"entry");
+    el("button",name(c.by),d,"chip").onclick=()=>openUser(c.by);
+    el("small"," "+when(c.t),d,"mute");el("p",c.x,d,"text");acts(d,key);
+    const row=el("div","",d,"row");
+    if(c.by===me)el("button","Удалить",row,"chip").onclick=()=>socPut({w:(mySoc().w||[]).filter(x=>x.t!==c.t)});
+    else if(owner===me){
+      el("button","Удалить",row,"chip").onclick=()=>setWall({hide:{...wallCfg(me).hide,[c.by+"|"+c.t]:1}});
+      el("button","Заблокировать автора",row,"chip").onclick=()=>{const bl=mine().bl||[];if(!bl.includes(c.by))dmSave({bl:[...bl,c.by]})};
+    }
+  });
+  if(!list.length)el("p","Комментариев пока нет.",box,"mute");
+}
+function drawUsers(){
+  const q=$("uFind").value.trim().toLowerCase(),box=$("uList");box.textContent="";
+  const ids=Object.keys(users).filter(id=>id!==me&&users[id].nick&&!banned_(id)&&users[id].nick.toLowerCase().includes(q));
+  ids.slice(0,30).forEach(id=>el("button",name(id),box,"chip").onclick=()=>openUser(id));
+  if(!ids.length)el("p","Никого не нашли.",box,"mute");
+}
+$("uFind").oninput=drawUsers;
+function drawWall(){
+  if(page!=="vMe"&&page!=="vUser")return;
+  const ready_=loadedCols.soc&&loadedCols.dm,id=page==="vUser"?viewId:me,u=users[id];
+  const next=JSON.stringify([page,id,ready_,mod,users,all.soc,all.dm,all.clans,modData,$("uFind").value]);
+  if(next===wallSig)return;wallSig=next;
+  if(page==="vMe"){
+    drawUsers();const c=wallCfg(me);$("pvPage").value=c.page;$("pvCom").value=c.com;
+    $("pvPage").disabled=$("pvCom").disabled=!u||!ready_;
+    if(ready_&&u)wallList($("myWall"),me);else $("myWall").textContent=u?"Загружаем…":"Сначала создайте профиль.";
+    const box=$("myBlocked");box.textContent="";
+    (ready_?mine().bl||[]:[]).forEach(b=>el("button","Разблокировать: "+name(b),box,"chip").onclick=()=>dmSave({bl:(mine().bl||[]).filter(x=>x!==b)}));
+    return;
+  }
+  const open=ready_&&!!u&&canView(id),info=$("uInfo");info.textContent="";
+  $("uName").textContent=u?name(id):"Профиль не найден";
+  $("banner").hidden=!open;$("uWallBox").hidden=!open;
+  if(!open){if(u)el("p",ready_?"Владелец закрыл доступ к этой странице.":"Загружаем…",info,"mute");return}
+  paint($("pFace"),u.avatar,u.nick);$("pFace").style.boxShadow=ITEMS[u.frame]?.[3]||"";
+  $("banner").style.background=ITEMS[u.banner]?.[3]||"#55607f";$("banner").className=ITEMS[u.banner]?.[5]||"";$("pDeco").textContent=ITEMS[u.deco]?.[1]||"";
+  const res=results(),clan=clanOf(id);
+  [u.about,u.twitch&&"Twitch: "+u.twitch,"Клан: "+(clan?clan+", роль: "+roleOf(clan.toLowerCase(),id):"нет"),"Трофеи за битвы: "+(res.player[id]||0),
+   "Работы: "+(Object.values(u.items||{}).map(e=>e.title).join(", ")||"нет")].filter(Boolean).forEach(t=>el("p",t,info));
+  $("uWrite").hidden=!canComment(id);
+  if(!canComment(id))el("p",users[me]?"Комментировать здесь вам нельзя.":"Чтобы комментировать, создайте профиль.",info,"mute");
+  wallList($("uWall"),id);
+}
+$("pvPage").onchange=e=>setWall({page:e.target.value});
+$("pvCom").onchange=e=>setWall({com:e.target.value});
+$("uBack").onclick=()=>show(backTo);
+$("uGo").onclick=()=>{
+  const x=$("uIn").value.trim();if(!x)return;
+  if(!canComment(viewId))return $("uMsg").textContent="Комментировать здесь вам нельзя.";
+  if(socPut({w:[...(mySoc().w||[]),{to:viewId,x,t:Date.now()}].slice(-100)})){$("uIn").value="";$("uMsg").textContent=""}
+  else $("uMsg").textContent="Данные ещё загружаются, попробуйте ещё раз.";
+};
 // профиль и украшения: общий баннер переезжает на открытую вкладку
 function meView(v){
-  tryOn="";if(v!=="vMe"&&v!=="vDeco")return;
-  $(v).prepend($("banner"));if(users[me])connect();drawMe();if(v==="vDeco")drawFur();
+  tryOn="";if(v==="vUser"){$(v).querySelector(".chip").after($("banner"));connect();drawWall();return}
+  if(v!=="vMe"&&v!=="vDeco")return;
+  $(v).prepend($("banner"));$("banner").hidden=false;wallSig="";if(users[me])connect();drawMe();if(v==="vDeco")drawFur();if(v==="vMe")drawWall();
 }
-window.liveMe=()=>{if(page==="vMe"||page==="vDeco"){if(users[me])connect();drawMe()}};
-function show(v){page=v;["vContest","vMe","vDeco","vCases","vTrade","vAch","vNary"].forEach(id=>$(id)&&($(id).hidden=id!==v));[...$("home").querySelectorAll("[data-v]")].forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===v));
+window.liveMe=()=>{drawWall();if(page==="vMe"||page==="vDeco"){if(users[me])connect();drawMe()}};
+function show(v){page=v;["vContest","vMe","vUser","vDeco","vCases","vTrade","vAch","vNary"].forEach(id=>$(id)&&($(id).hidden=id!==v));[...$("home").querySelectorAll("[data-v]")].forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===v));
   meView(v);
   if(v!=="vContest")connect();if(v==="vCases"){drawCases();furSig="";setTimeout(drawFur)}if(v==="vAch"){achSig="";drawAch()}if(v==="vNary"){nSig="";setTimeout(drawNary)}if(v==="vTrade"){tradeSig="";drawTrade()}}
 $("home").querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>show(b.dataset.v));
@@ -1802,6 +1886,7 @@ function collect(){
   const clan=clanOf(me)?.toLowerCase();
   if(clan&&boss(clan))Object.entries(all.clans).forEach(([id,x])=>{const r=x.req;if(r&&r.n.toLowerCase()===clan&&!marked("ok",id,tag(r))&&!marked("no",id,tag(r)))add("req"+id+r.t,"📝",name(id)+" просится в клан","tClan",r.t)});
   if(u.caseAt&&Date.now()-u.caseAt>=FREE)add("case"+u.caseAt,"🎁","Бесплатный кейс снова доступен","vCases",u.caseAt+FREE);
+  comments(me).filter(c=>c.by!==me).forEach(c=>add("wall"+c.by+c.t,"💬",name(c.by)+": комментарий в вашем профиле","vMe",c.t));
   if(u.cupAt&&Date.now()-u.cupAt>=36e5)add("cup"+u.cupAt,"🏆","Можно забрать 5 корон","vDeco",u.cupAt+36e5);
   if(isOpen()&&end-Date.now()<36e5&&!votes[me])add("vote"+end,"⏰","До конца голосования меньше часа","vContest");
   if(evOn())add("ev"+maint.ev.start,"⛓️","Начался ивент «На нарах»","vNary",maint.ev.start);
