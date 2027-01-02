@@ -193,7 +193,13 @@ body.maint #gear{z-index:11}body.maint #console{z-index:11}
 <section class="box" id="console" hidden>
 <h2>Консоль модератора</h2>
 <div id="modLogin"><label for="code">Код модератора</label><input id="code" type="password" autocomplete="off"><button class="btn" id="enter">Войти</button></div>
-<div id="modPanel" hidden><label for="edRules">Правила</label><textarea id="edRules" rows="8" maxlength="5000"></textarea>
+<div id="modPanel" hidden><details id="icBox" open><summary><b>🖼️ Свои значки</b></summary>
+<p class="mute">Значок виден всем на сайте. Только приличные картинки, без эротики.</p>
+<label for="icName">Название</label><input id="icName" maxlength="30">
+<label for="icFile">Картинка</label><input id="icFile" type="file" accept="image/png,image/jpeg,image/webp">
+<label for="icPrice">Цена в коронах (пусто = только модераторам)</label><input id="icPrice" type="number" min="0" max="999">
+<button class="btn" id="icAdd">Добавить значок</button><p id="icMsg" role="status"></p><div id="icList"></div></details>
+<label for="edRules">Правила</label><textarea id="edRules" rows="8" maxlength="5000"></textarea>
 <label for="edDisc">Дисклеймер</label><textarea id="edDisc" rows="5" maxlength="3000"></textarea>
 <label for="edAd1">Реклама сверху</label><input id="edAd1" maxlength="200">
 <input id="adFile1" type="file" accept="image/*,video/*" aria-label="Фото или видео для верхней рекламы"><label><input id="adDel1" type="checkbox" style="width:auto"> Убрать фото/видео сверху</label>
@@ -220,12 +226,7 @@ body.maint #gear{z-index:11}body.maint #console{z-index:11}
 <label for="nTitle">Название работы</label><input id="nTitle" maxlength="60">
 <label for="nLink">Ссылка (необязательно)</label><input id="nLink" type="url" maxlength="300">
 <label for="nFile">Фото или видео (необязательно)</label><input id="nFile" type="file" accept="image/*,video/*">
-<button class="btn" id="addNom">Добавить номинанта</button></details><details id="icBox"><summary>Свои значки</summary>
-<p class="mute">Значок виден всем на сайте. Только приличные картинки, без эротики.</p>
-<label for="icName">Название</label><input id="icName" maxlength="30">
-<label for="icFile">Картинка</label><input id="icFile" type="file" accept="image/png,image/jpeg,image/webp">
-<label for="icPrice">Цена в коронах (пусто = только модераторам)</label><input id="icPrice" type="number" min="0" max="999">
-<button class="btn" id="icAdd">Добавить значок</button><p id="icMsg" role="status"></p><div id="icList"></div></details>
+<button class="btn" id="addNom">Добавить номинанта</button></details>
 <div id="modList"></div><button class="btn" id="exit">Выйти из консоли</button></div>
 <p id="modMsg" role="status"></p>
 </section>
